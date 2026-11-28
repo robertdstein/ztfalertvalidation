@@ -351,7 +351,7 @@ def failure_section(night: str, data_dir: Path | None = None) -> Section:
 
 def crossmatch_section(night: str, data_dir: Path | None = None) -> Section:
     """
-    Report how the sources of the two pipelines map onto each other
+    Report how the alerts of the two pipelines map onto each other
 
     :param night: Night, as a 'YYYYMMDD' string
     :param data_dir: Path to data directory
@@ -384,10 +384,11 @@ def crossmatch_section(night: str, data_dir: Path | None = None) -> Section:
     table["IPAC share"] = [f"{x / len(ipac):.2%}" for x in counts["IPAC"]]
 
     matched = counts["IPAC"][1] / len(ipac)
+    close = int((ipac["DZAdist"] < MVP_SEPARATION_ARCSEC).sum())
     text = (
-        "Sources are matched by position within one quadrant of one "
+        "Alerts are matched by position within one quadrant of one "
         "exposure, since the two pipelines name the same source differently. "
-        f"A source counts as matched when its counterpart lies within "
+        f"An alert counts as matched when its counterpart lies within "
         f'{MAX_SEPARATION_ARCSEC:.0f}". The last row counts alerts on a '
         "quadrant both pipelines processed that have no counterpart within "
         "that radius. The shares are of IPAC alerts."
@@ -400,8 +401,8 @@ def crossmatch_section(night: str, data_dir: Path | None = None) -> Section:
     )
 
     summary = {
-        f'Sources matched (within {MAX_SEPARATION_ARCSEC:.0f}")': (
-            f"{counts['IPAC'][1]:,} ({matched:.2%} of IPAC alerts)"
+        f'Alerts matched (within {MVP_SEPARATION_ARCSEC}")': (
+            f"{close:,} ({close / len(ipac):.2%} of IPAC alerts)"
         ),
     }
 
@@ -410,7 +411,7 @@ def crossmatch_section(night: str, data_dir: Path | None = None) -> Section:
 
 def astrometry_section(night: str, data_dir: Path | None = None) -> Section:
     """
-    Report how closely the two pipelines agree on where a source is
+    Report how closely the two pipelines agree on where an alert is
 
     :param night: Night, as a 'YYYYMMDD' string
     :param data_dir: Path to data directory
@@ -481,7 +482,7 @@ def photometry_section(
     night: str, column: str, data_dir: Path | None = None
 ) -> Section:
     """
-    Report how closely the two pipelines agree on one magnitude of a source
+    Report how closely the two pipelines agree on one magnitude of an alert
 
     :param night: Night, as a 'YYYYMMDD' string
     :param column: Magnitude to compare, such as 'magpsf'
@@ -501,7 +502,7 @@ def photometry_section(
 
     text = (
         f"The difference between the {column} the two pipelines measure for "
-        "one matched source, as a fraction of the flux and as a magnitude."
+        "one matched alert, as a fraction of the flux and as a magnitude."
     )
 
     message = (
@@ -512,7 +513,7 @@ def photometry_section(
 
     summary = (
         {
-            f"Sources within {MVP_FLUX_FRACTION:.0%} in flux": (
+            f"Alerts within {MVP_FLUX_FRACTION:.0%} in flux": (
                 f"{agreeing / pairs:.3%} of matched pairs"
             )
         }
