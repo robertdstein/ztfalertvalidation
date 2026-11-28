@@ -6,6 +6,7 @@ import gzip
 import io
 import logging
 import re
+import zlib
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -144,6 +145,22 @@ def plot_lightcurve(axis: plt.Axes, record: dict) -> None:
     axis.legend(fontsize="x-small", ncol=2, loc="lower left")
 
 
+def share_limits(axes: list[plt.Axes]) -> None:
+    """
+    Give a set of axes the limits that hold all of them
+
+    :param axes: Axes to give the same limits
+    :return: None
+    """
+    for axis in axes:
+        axis.set_xlim(
+            min(x.get_xlim()[0] for x in axes), max(x.get_xlim()[1] for x in axes)
+        )
+        axis.set_ylim(
+            max(x.get_ylim()[0] for x in axes), min(x.get_ylim()[1] for x in axes)
+        )
+
+
 def format_field(record: dict, field: str) -> str:
     """
     Render one field of an alert
@@ -192,6 +209,7 @@ def find_matched_pair(
 
     Both pipelines must give the alert the same history, so that the two
     lightcurves are comparable, and one of those pairs is taken at random.
+    The draw is seeded by the night, so a night always gives the same pair.
 
     :param night: Night, as a 'YYYYMMDD' string
     :param data_dir: Path to data directory
@@ -216,7 +234,8 @@ def find_matched_pair(
         logger.error(err)
         raise ValueError(err)
 
-    row = int(left[same].sample(1).index[0])
+    seed = zlib.crc32(night.encode())
+    row = int(left[same].sample(1, random_state=seed).index[0])
     logger.info(f"Picked a pair with ndethist {left['ndethist'].iloc[row]}")
 
     return matches["candid"].iloc[row], matches["match_candid"].iloc[row]
@@ -256,6 +275,8 @@ def build_alert_figure(
         right=0.98,
     )
 
+    lightcurves: list[plt.Axes] = []
+
     for row, (pipeline, record) in enumerate(alerts.items()):
         plot_fields(figure.add_subplot(grid[row, 0]), record)
 
@@ -265,7 +286,8 @@ def build_alert_figure(
                 figure.add_subplot(cutouts[0, column]), load_cutout(record, kind), kind
             )
 
-        plot_lightcurve(figure.add_subplot(grid[row, 2]), record)
+        lightcurves.append(figure.add_subplot(grid[row, 2]))
+        plot_lightcurve(lightcurves[-1], record)
 
         figure.text(
             0.04,
@@ -275,6 +297,7 @@ def build_alert_figure(
             fontweight="bold",
         )
 
+    share_limits(lightcurves)
     figure.suptitle(f"Alert pair of {night}", fontsize="large", y=0.98)
 
     return figure, pair
