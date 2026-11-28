@@ -31,7 +31,6 @@ from ztfalertvalidation.checks.values import (
     SOLAR_SYSTEM_GROUP,
 )
 from ztfalertvalidation.crossmatch import (
-    MAX_SEPARATION_ARCSEC,
     get_matched_dza_table,
     get_matched_ipac_table,
 )
@@ -391,20 +390,23 @@ def crossmatch_section(night: str, data_dir: Path | None = None) -> Section:
     quadrants = list_asymmetric_failures(night, data_dir)
 
     counts = {}
-    for name, df, column in [("IPAC", ipac, "DZAname"), ("DZA", dza, "IPACname")]:
+    for name, df, column in [("IPAC", ipac, "DZAdist"), ("DZA", dza, "IPACdist")]:
+        unmatched = int((df[column] >= MVP_SEPARATION_ARCSEC).sum()) + int(
+            df[column].isna().sum()
+        )
         counts[name] = [
             len(df),
-            int(df[column].notna().sum()),
-            int(df[column].isna().sum()),
+            len(df) - unmatched,
+            unmatched,
             int(quadrants[f"n_{name.lower()}"].sum()),
-            int(df[column].isna().sum() - quadrants[f"n_{name.lower()}"].sum()),
+            unmatched - int(quadrants[f"n_{name.lower()}"].sum()),
         ]
 
     table = pd.DataFrame(
         counts,
         index=[
             "alerts",
-            f'matched (within {MAX_SEPARATION_ARCSEC:.0f}")',
+            f'matched (within {MVP_SEPARATION_ARCSEC}")',
             "unmatched",
             "unmatched on a one-sided quadrant",
             "unmatched on a shared quadrant",
@@ -412,15 +414,14 @@ def crossmatch_section(night: str, data_dir: Path | None = None) -> Section:
     )
     table["IPAC share"] = [f"{x / len(ipac):.2%}" for x in counts["IPAC"]]
 
-    close = int((ipac["DZAdist"] < MVP_SEPARATION_ARCSEC).sum())
-    matched = close / len(ipac)
+    matched = counts["IPAC"][1] / len(ipac)
     text = (
         "Alerts are matched by position within one quadrant of one "
         "exposure, since the two pipelines name the same source differently. "
         f"An alert counts as matched when its counterpart lies within "
-        f'{MAX_SEPARATION_ARCSEC:.0f}". The last row counts alerts on a '
-        "quadrant both pipelines processed that have no counterpart within "
-        "that radius. The shares are of IPAC alerts."
+        f'{MVP_SEPARATION_ARCSEC}", the separation the MVP requires. The last '
+        "row counts alerts on a quadrant both pipelines processed that have "
+        "no counterpart within it. The shares are of IPAC alerts."
     )
 
     message = (
@@ -432,11 +433,11 @@ def crossmatch_section(night: str, data_dir: Path | None = None) -> Section:
 
     summary = {
         f'Alerts matched (within {MVP_SEPARATION_ARCSEC}")': (
-            f"{close:,} ({matched:.2%} of IPAC alerts)"
+            f"{counts['IPAC'][1]:,} ({matched:.2%} of IPAC alerts)"
         ),
     }
 
-    return Section("Source crossmatch", text, table, summary, message)
+    return Section("Alert crossmatch", text, table, summary, message)
 
 
 def astrometry_section(night: str, data_dir: Path | None = None) -> Section:

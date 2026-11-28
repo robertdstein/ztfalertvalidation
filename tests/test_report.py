@@ -36,7 +36,7 @@ class TestReport(unittest.TestCase):
                 "Alert volume",
                 "Quadrant coverage",
                 "Asymmetric processing failures",
-                "Source crossmatch",
+                "Alert crossmatch",
             ]:
                 self.assertIn(title, page)
 
