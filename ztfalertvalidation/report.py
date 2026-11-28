@@ -624,9 +624,9 @@ def alert_section(night: str, data_dir: Path | None = None) -> Section:
     text = (
         "One matched pair of alerts, IPAC above and DZA below. Each row "
         "holds the fields of the alert, its science, template and difference "
-        "cutouts, and the photometry of its previous candidates. It is the "
-        "pair with the most prior detections, among those where both "
-        "pipelines give the same ndethist and jdstarthist."
+        "cutouts, and the photometry of its previous candidates. The pair "
+        "is drawn at random from those with more than one prior detection, "
+        "where both pipelines give the same ndethist and jdstarthist."
     )
 
     message = f"IPAC candid {pair[0]}, DZA candid {pair[1]}."

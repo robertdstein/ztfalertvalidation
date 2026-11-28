@@ -191,8 +191,7 @@ def find_matched_pair(
     Pick a matched pair of alerts to plot
 
     Both pipelines must give the alert the same history, so that the two
-    lightcurves are comparable, and the pair with the longest history is
-    taken.
+    lightcurves are comparable, and one of those pairs is taken at random.
 
     :param night: Night, as a 'YYYYMMDD' string
     :param data_dir: Path to data directory
@@ -217,7 +216,7 @@ def find_matched_pair(
         logger.error(err)
         raise ValueError(err)
 
-    row = left[same]["ndethist"].idxmax()
+    row = int(left[same].sample(1).index[0])
     logger.info(f"Picked a pair with ndethist {left['ndethist'].iloc[row]}")
 
     return matches["candid"].iloc[row], matches["match_candid"].iloc[row]
