@@ -41,6 +41,9 @@ from ztfalertvalidation.tables import get_dza_table, get_ipac_table
 logger = logging.getLogger(__name__)
 
 N_WORST = 10
+
+# too wide for a terminal, and the report carries them
+WIDE_COLUMNS = ["description"]
 MVP_MATCH_FRACTION = 0.99
 MVP_SEPARATION_ARCSEC = 0.5
 MVP_FLUX_FRACTION = 0.05
@@ -854,7 +857,7 @@ def print_report(sections: list[Section], night: str) -> None:
         print("-" * len(section.title))
 
         if len(section.table):
-            print(section.table.to_string())
+            print(section.table.drop(columns=WIDE_COLUMNS, errors="ignore").to_string())
 
         print(f"\n{section.message}")
 
