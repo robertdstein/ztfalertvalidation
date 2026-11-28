@@ -27,11 +27,11 @@ from ztfalertvalidation.checks.quadrants import N_QUADRANTS
 from ztfalertvalidation.checks.values import (
     AGREEMENT_LABEL,
     AGREEMENT_LABELS,
+    CHECK_HISTORY,
     HISTORY_GROUP,
     SOLAR_SYSTEM_GROUP,
 )
 from ztfalertvalidation.crossmatch import (
-    MAX_SEPARATION_ARCSEC,
     get_matched_dza_table,
     get_matched_ipac_table,
 )
@@ -41,6 +41,9 @@ from ztfalertvalidation.tables import get_dza_table, get_ipac_table
 logger = logging.getLogger(__name__)
 
 N_WORST = 10
+
+# too wide for a terminal, and the report carries them
+WIDE_COLUMNS = ["description"]
 MVP_MATCH_FRACTION = 0.99
 MVP_SEPARATION_ARCSEC = 0.5
 MVP_FLUX_FRACTION = 0.05
@@ -60,8 +63,8 @@ VALUE_TITLES = {
 VALUE_TEXTS = {
     "": (
         "One row per column of an alert, over every matched pair of the "
-        "night. A column of numbers agrees where both values round to the "
-        "same two decimal places, and any other column where the two are "
+        "night. A column of numbers agrees when both values round to the "
+        "same two decimal places, and any other column when the two are "
         "equal. The object name and the candid are left out. The history and "
         "solar system columns are tabled separately below."
     ),
@@ -71,10 +74,15 @@ VALUE_TEXTS = {
     ),
     HISTORY_GROUP: (
         "The columns counting back over the survey, over the same matched "
-        "pairs. The two pipelines do not share a history, so these are "
-        "measured but not checked, and are greyed out. jdendhist is not among "
-        "them."
+        "pairs. jdendhist is not among them."
     ),
+}
+HISTORY_NOTES = {
+    False: (
+        " The two pipelines do not share a history. These are measured but "
+        "not checked, and are greyed out."
+    ),
+    True: " These are checked like any other column.",
 }
 PHOTOMETRY_TITLES = {
     "magpsf": "PSF photometry",
@@ -149,6 +157,16 @@ def render_table(table: pd.DataFrame, classes: pd.DataFrame | None = None) -> st
         f"<table><thead><tr>{head}</tr></thead>"
         f"<tbody>{''.join(rows)}</tbody></table>"
     )
+
+
+def agree(count: int) -> str:
+    """
+    Match the verb to the number of columns it counts
+
+    :param count: Number of columns
+    :return: The verb
+    """
+    return "agrees" if count == 1 else "agree"
 
 
 def verdict(passed: bool) -> str:
@@ -263,7 +281,7 @@ def quadrant_section(night: str, data_dir: Path | None = None) -> Section:
     text = (
         "Both pipelines see the same raw images. Alerts of one exposure share "
         "a Julian date, and each quadrant read out for that exposure has its "
-        "own rcid, so a quadrant is one detector readout. The share of the "
+        "own rcid. A quadrant is one detector readout. The share of the "
         "first five rows is of all the night's quadrants, and of the last two "
         "is of the quadrants both pipelines processed."
     )
@@ -303,8 +321,8 @@ def describe_filters(failures: pd.DataFrame) -> str:
 
     return (
         f" {by_filter[worst] / len(failures):.0%} of the affected quadrants "
-        f"were taken in the {worst} filter, against "
-        f"{', '.join(f'{x} in {y}' for y, x in by_filter.items())} in all."
+        f"were taken in the {worst} filter: "
+        f"{', '.join(f'{x} in {y}' for y, x in by_filter.items())}."
     )
 
 
@@ -388,20 +406,23 @@ def crossmatch_section(night: str, data_dir: Path | None = None) -> Section:
     quadrants = list_asymmetric_failures(night, data_dir)
 
     counts = {}
-    for name, df, column in [("IPAC", ipac, "DZAname"), ("DZA", dza, "IPACname")]:
+    for name, df, column in [("IPAC", ipac, "DZAdist"), ("DZA", dza, "IPACdist")]:
+        unmatched = int((df[column] >= MVP_SEPARATION_ARCSEC).sum()) + int(
+            df[column].isna().sum()
+        )
         counts[name] = [
             len(df),
-            int(df[column].notna().sum()),
-            int(df[column].isna().sum()),
+            len(df) - unmatched,
+            unmatched,
             int(quadrants[f"n_{name.lower()}"].sum()),
-            int(df[column].isna().sum() - quadrants[f"n_{name.lower()}"].sum()),
+            unmatched - int(quadrants[f"n_{name.lower()}"].sum()),
         ]
 
     table = pd.DataFrame(
         counts,
         index=[
             "alerts",
-            f'matched (within {MAX_SEPARATION_ARCSEC:.0f}")',
+            f'matched (within {MVP_SEPARATION_ARCSEC}")',
             "unmatched",
             "unmatched on a one-sided quadrant",
             "unmatched on a shared quadrant",
@@ -409,31 +430,30 @@ def crossmatch_section(night: str, data_dir: Path | None = None) -> Section:
     )
     table["IPAC share"] = [f"{x / len(ipac):.2%}" for x in counts["IPAC"]]
 
-    close = int((ipac["DZAdist"] < MVP_SEPARATION_ARCSEC).sum())
-    matched = close / len(ipac)
+    matched = counts["IPAC"][1] / len(ipac)
     text = (
         "Alerts are matched by position within one quadrant of one "
-        "exposure, since the two pipelines name the same source differently. "
+        "exposure. "
         f"An alert counts as matched when its counterpart lies within "
-        f'{MAX_SEPARATION_ARCSEC:.0f}". The last row counts alerts on a '
-        "quadrant both pipelines processed that have no counterpart within "
-        "that radius. The shares are of IPAC alerts."
+        f'{MVP_SEPARATION_ARCSEC}", the separation the MVP requires. The last '
+        "row counts alerts on a quadrant both pipelines processed that have "
+        "no counterpart within it. The shares are of IPAC alerts."
     )
 
     message = (
         f"{matched:.2%} of IPAC alerts have a DZA match within "
         f'{MVP_SEPARATION_ARCSEC}". The MVP requires more than '
-        f"{MVP_MATCH_FRACTION:.0%} of IPAC alerts to be matched, so this "
+        f"{MVP_MATCH_FRACTION:.0%} of IPAC alerts to be matched. This "
         f"requirement {verdict(matched > MVP_MATCH_FRACTION)}."
     )
 
     summary = {
         f'Alerts matched (within {MVP_SEPARATION_ARCSEC}")': (
-            f"{close:,} ({matched:.2%} of IPAC alerts)"
+            f"{counts['IPAC'][1]:,} ({matched:.2%} of IPAC alerts)"
         ),
     }
 
-    return Section("Source crossmatch", text, table, summary, message)
+    return Section("Alert crossmatch", text, table, summary, message)
 
 
 def astrometry_section(night: str, data_dir: Path | None = None) -> Section:
@@ -459,9 +479,9 @@ def astrometry_section(night: str, data_dir: Path | None = None) -> Section:
 
     beyond = int((separations >= MVP_SEPARATION_ARCSEC).sum())
     text = (
-        "The separation of the two pipelines' positions, over every matched "
-        "pair. These are separations between the two pipelines, not absolute "
-        "astrometry."
+        "How far apart the two pipelines place the same alert, over every "
+        "matched pair. These are separations between the two pipelines, not "
+        "absolute astrometry."
     )
 
     message = (
@@ -572,8 +592,8 @@ def column_section(night: str, data_dir: Path | None = None) -> Section:
     table = pd.DataFrame({"columns": list(counts.values())}, index=list(counts))
 
     text = (
-        "The columns of an unpacked alert, with the type given by the schema "
-        "each pipeline wrote its alerts with. The cutouts, the previous "
+        "The columns of an unpacked alert, with the type each pipeline's "
+        "schema gives them. The cutouts, the previous "
         "candidates and the forced photometry history are left out, as they "
         "are when an alert is unpacked."
     )
@@ -593,16 +613,22 @@ def column_section(night: str, data_dir: Path | None = None) -> Section:
     return Section("Alert columns", text, table, {}, message)
 
 
-def value_section(night: str, group: str = "", data_dir: Path | None = None) -> Section:
+def value_section(
+    night: str,
+    group: str = "",
+    data_dir: Path | None = None,
+    check_history: bool = CHECK_HISTORY,
+) -> Section:
     """
     Report how closely each column of a matched alert agrees
 
     :param night: Night, as a 'YYYYMMDD' string
     :param group: Group of columns to report, or all the rest by default
     :param data_dir: Path to data directory
+    :param check_history: Whether a history column counts as checked
     :return: Section of the report
     """
-    values = compare_values(night, data_dir)
+    values = compare_values(night, data_dir, check_history)
     df = values[values["group"] == group].sort_values(
         ["checked", AGREEMENT_COLUMN, "median difference"],
         ascending=[False, True, True],
@@ -631,12 +657,16 @@ def value_section(night: str, group: str = "", data_dir: Path | None = None) -> 
     full = int((df[AGREEMENT_COLUMN] >= FULL_AGREEMENT).sum())
     poor = int((df[AGREEMENT_COLUMN] < 0.9).sum())
     message = (
-        f"{full} of {len(df)} columns agree to two decimal places for at "
-        f"least {FULL_AGREEMENT:.2%} of matched pairs, and {poor} agree for "
-        f"fewer than 90% of them."
+        f"{full} of {len(df)} columns {agree(full)} to two decimal places "
+        f"for at least {FULL_AGREEMENT:.2%} of matched pairs, and {poor} "
+        f"{agree(poor)} for fewer than 90% of them."
     )
 
-    return Section(VALUE_TITLES[group], VALUE_TEXTS[group], table, {}, message, classes)
+    described = VALUE_TEXTS[group]
+    if group == HISTORY_GROUP:
+        described += HISTORY_NOTES[check_history]
+
+    return Section(VALUE_TITLES[group], described, table, {}, message, classes)
 
 
 def alert_section(night: str, data_dir: Path | None = None) -> Section:
@@ -662,12 +692,17 @@ def alert_section(night: str, data_dir: Path | None = None) -> Section:
     return Section("An alert pair", text, pd.DataFrame(), {}, message, image=svg)
 
 
-def build_sections(night: str, data_dir: Path | None = None) -> list[Section]:
+def build_sections(
+    night: str,
+    data_dir: Path | None = None,
+    check_history: bool = CHECK_HISTORY,
+) -> list[Section]:
     """
     Run every check and report it
 
     :param night: Night, as a 'YYYYMMDD' string
     :param data_dir: Path to data directory
+    :param check_history: Whether a history column counts as checked
     :return: Sections of the report
     """
     return [
@@ -680,9 +715,9 @@ def build_sections(night: str, data_dir: Path | None = None) -> list[Section]:
         depth_section(night, data_dir),
         photometry_section(night, PRIMARY_MAG_COLUMN, data_dir),
         photometry_section(night, "magap", data_dir),
-        value_section(night, data_dir=data_dir),
-        value_section(night, SOLAR_SYSTEM_GROUP, data_dir),
-        value_section(night, HISTORY_GROUP, data_dir),
+        value_section(night, data_dir=data_dir, check_history=check_history),
+        value_section(night, SOLAR_SYSTEM_GROUP, data_dir, check_history),
+        value_section(night, HISTORY_GROUP, data_dir, check_history),
         alert_section(night, data_dir),
     ]
 
@@ -839,6 +874,26 @@ disk beside the alerts, as parquet.
 """)
 
 
+def print_report(sections: list[Section], night: str) -> None:
+    """
+    Print the report of a night
+
+    :param sections: Sections of the report
+    :param night: Night, as a 'YYYYMMDD' string
+    :return: None
+    """
+    print(build_summary(sections, night).to_string())
+
+    for section in sections:
+        print(f"\n{section.title}")
+        print("-" * len(section.title))
+
+        if len(section.table):
+            print(section.table.drop(columns=WIDE_COLUMNS, errors="ignore").to_string())
+
+        print(f"\n{section.message}")
+
+
 def render_html(sections: list[Section], night: str, programids: list[int]) -> str:
     """
     Render the sections of a night as one self-contained html page
@@ -878,6 +933,6 @@ def write_html_report(night: str, path: Path, data_dir: Path | None = None) -> N
     sections = build_sections(night, data_dir)
     programids = get_programids(night, data_dir)
 
-    path.write_text(render_html(sections, night, programids))
+    path.write_text(render_html(sections, night, programids), encoding="utf-8")
 
     logger.info(f"Wrote report to {path}")

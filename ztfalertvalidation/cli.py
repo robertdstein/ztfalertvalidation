@@ -1,0 +1,92 @@
+"""
+Command line entry point for validating a night
+"""
+
+import argparse
+import logging
+from pathlib import Path
+
+from ztfalertvalidation.checks.values import CHECK_HISTORY
+from ztfalertvalidation.download import download_ipac_alerts
+from ztfalertvalidation.paths import get_ipac_dir
+from ztfalertvalidation.report import (
+    build_sections,
+    get_programids,
+    print_report,
+    render_html,
+)
+
+logger = logging.getLogger(__name__)
+
+LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
+
+
+def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
+    """
+    Read the arguments of a run
+
+    :param argv: Arguments to read, or those of the command line
+    :return: The arguments
+    """
+    parser = argparse.ArgumentParser(
+        description="Compare the alerts of the DZA and IPAC pipelines for a night"
+    )
+    parser.add_argument("night", help="night to validate, as 'YYYYMMDD'")
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        help="directory of alerts, taken from ZTF_DATA_DIR by default",
+    )
+    parser.add_argument(
+        "--download",
+        action="store_true",
+        help="download the public IPAC alerts first, unless they are there",
+    )
+    parser.add_argument(
+        "--check-history",
+        action="store_true",
+        default=CHECK_HISTORY,
+        help="check the columns counting back over the survey, which the two "
+        "pipelines do not share",
+    )
+
+    return parser.parse_args(argv)
+
+
+def find_alerts(night: str, data_dir: Path | None) -> None:
+    """
+    Stop with a word about downloading them where the IPAC alerts are missing
+
+    :param night: Night, as a 'YYYYMMDD' string
+    :param data_dir: Path to data directory
+    :return: None
+    """
+    try:
+        get_ipac_dir(night, data_dir)
+    except FileNotFoundError as error:
+        raise SystemExit(f"{error}. Pass --download to fetch them.") from error
+
+
+def main(argv: list[str] | None = None) -> None:
+    """
+    Validate a night, printing the report and writing it as html
+
+    :param argv: Arguments to read, or those of the command line
+    :return: None
+    """
+    args = parse_arguments(argv)
+    logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
+
+    if args.download:
+        download_ipac_alerts(args.night, args.data_dir)
+
+    find_alerts(args.night, args.data_dir)
+
+    sections = build_sections(args.night, args.data_dir, args.check_history)
+    print_report(sections, args.night)
+
+    path = Path(f"report_{args.night}.html")
+    programids = get_programids(args.night, args.data_dir)
+    path.write_text(render_html(sections, args.night, programids), encoding="utf-8")
+
+    logger.info(f"Wrote report to {path}")
