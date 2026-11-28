@@ -28,15 +28,56 @@ $ZTF_DATA_DIR/
 
 ## Usage
 
-```python
-from ztfalertvalidation import get_dza_dir, get_ipac_dir, list_nights, load_alerts
-
-list_nights()
-# ['20261112']
-
-df = load_alerts(get_ipac_dir("20261112"))
+```bash
+ztfalertvalidation 20261112
 ```
 
-`load_alerts` returns one row per alert, with the `candidate` fields raised to
-the top level. The cutouts, the previous candidates and the forced photometry
-history are left out.
+This runs every check of the night, prints the result, and writes
+`report_<night>.html` into the night's directory, a single page holding the
+same tables with the description of each column and a plot of one alert pair.
+
+| option | |
+| --- | --- |
+| `--download` | fetch the public IPAC alerts of the night first, from [ztf.uw.edu](https://ztf.uw.edu/alerts/public/) |
+| `--data-dir` | directory of alerts, taken from `ZTF_DATA_DIR` by default |
+| `--check-history` | check the columns running back over the survey, which are measured but greyed out by default |
+
+The first run of a night reads every avro file, which takes a few minutes. The
+alert table of each pipeline and the matched pairs are then cached beside the
+alerts as parquet, and later runs take seconds. Delete a `.parquet` file to
+build it again.
+
+## Checks
+
+| check | |
+| --- | --- |
+| alert volume | the number of alerts each pipeline wrote, and the space they take |
+| alert columns | that both pipelines write the same columns, with the same types |
+| quadrant coverage | that a quadrant both pipelines processed holds the same number of alerts |
+| asymmetric failures | quadrants only one pipeline processed, and the filter of their exposure |
+| alert crossmatch | alerts matched by position, within one quadrant of one exposure |
+| astrometric precision | how far apart the two pipelines place a matched alert |
+| limiting magnitude | the depth each pipeline reports for a quadrant |
+| psf and aperture photometry | the magnitudes each pipeline measures for a matched alert |
+| column agreement | every column of a matched pair, by median difference and by agreement to two decimal places |
+
+The crossmatch, photometry and astrometry checks are measured against the MVP
+requirements: more than 99% of IPAC alerts matched within 0.5 arcsec, and
+agreement to within 5% in flux.
+
+## Library
+
+```python
+from ztfalertvalidation import get_ipac_table, plot_alert_pair, write_html_report
+from ztfalertvalidation.crossmatch import get_matched_pairs
+
+df = get_ipac_table("20261112")
+pairs = get_matched_pairs("20261112", ["magpsf"])
+```
+
+`get_ipac_table` and `get_dza_table` give one row per alert, with the
+`candidate` fields raised to the top level; the cutouts, the previous
+candidates and the forced photometry history are left out. `get_matched_pairs`
+pairs each matched IPAC alert with its DZA counterpart, for the columns asked
+for. A DZA object name is given a `DZA` prefix, in place of the `ZTF` one the
+alert carries.

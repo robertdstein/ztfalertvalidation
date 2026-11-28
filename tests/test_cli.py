@@ -2,7 +2,6 @@
 Tests for the command line entry point
 """
 
-import os
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -25,20 +24,15 @@ class TestCli(unittest.TestCase):
         self.assertFalse(args.check_history)
 
     def test_main_writes_a_report(self):
-        """Test that a run writes the report it printed"""
+        """Test that a run writes the report beside the alerts of the night"""
         with TemporaryDirectory() as temp_dir:
             data_dir = Path(temp_dir)
             build_example(data_dir)
 
-            here = Path.cwd()
-            os.chdir(data_dir)
-            try:
-                main([NIGHT, "--data-dir", str(data_dir)])
-            finally:
-                os.chdir(here)
+            main([NIGHT, "--data-dir", str(data_dir)])
 
-            report = (data_dir / f"report_{NIGHT}.html").read_text()
-            self.assertIn("ZTF alert validation", report)
+            report = data_dir / NIGHT / f"report_{NIGHT}.html"
+            self.assertIn("ZTF alert validation", report.read_text())
 
     def test_missing_alerts_suggest_downloading(self):
         """Test that a night with no IPAC alerts says how to fetch them"""
