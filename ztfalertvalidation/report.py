@@ -383,8 +383,8 @@ def crossmatch_section(night: str, data_dir: Path | None = None) -> Section:
     )
     table["IPAC share"] = [f"{x / len(ipac):.2%}" for x in counts["IPAC"]]
 
-    matched = counts["IPAC"][1] / len(ipac)
     close = int((ipac["DZAdist"] < MVP_SEPARATION_ARCSEC).sum())
+    matched = close / len(ipac)
     text = (
         "Alerts are matched by position within one quadrant of one "
         "exposure, since the two pipelines name the same source differently. "
@@ -395,14 +395,15 @@ def crossmatch_section(night: str, data_dir: Path | None = None) -> Section:
     )
 
     message = (
-        f"{matched:.2%} of IPAC alerts have a DZA match. The MVP requires more "
-        f"than {MVP_MATCH_FRACTION:.0%} of IPAC alerts to be matched, so this "
+        f"{matched:.2%} of IPAC alerts have a DZA match within "
+        f'{MVP_SEPARATION_ARCSEC}". The MVP requires more than '
+        f"{MVP_MATCH_FRACTION:.0%} of IPAC alerts to be matched, so this "
         f"requirement {verdict(matched > MVP_MATCH_FRACTION)}."
     )
 
     summary = {
         f'Alerts matched (within {MVP_SEPARATION_ARCSEC}")': (
-            f"{close:,} ({close / len(ipac):.2%} of IPAC alerts)"
+            f"{close:,} ({matched:.2%} of IPAC alerts)"
         ),
     }
 
