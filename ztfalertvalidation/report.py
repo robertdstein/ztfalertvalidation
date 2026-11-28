@@ -34,6 +34,7 @@ from ztfalertvalidation.crossmatch import (
     get_matched_dza_table,
     get_matched_ipac_table,
 )
+from ztfalertvalidation.plots import render_alert_svg
 from ztfalertvalidation.tables import get_dza_table, get_ipac_table
 
 logger = logging.getLogger(__name__)
@@ -92,6 +93,7 @@ class Section:
     summary: dict[str, str]
     message: str
     classes: pd.DataFrame | None = None
+    image: str = ""
 
 
 def format_number(value: float) -> str:
@@ -609,6 +611,28 @@ def value_section(night: str, group: str = "", data_dir: Path | None = None) -> 
     return Section(VALUE_TITLES[group], VALUE_TEXTS[group], table, {}, message, classes)
 
 
+def alert_section(night: str, data_dir: Path | None = None) -> Section:
+    """
+    Show one alert of each pipeline for the same source
+
+    :param night: Night, as a 'YYYYMMDD' string
+    :param data_dir: Path to data directory
+    :return: Section of the report
+    """
+    svg, pair = render_alert_svg(night, data_dir=data_dir)
+
+    text = (
+        "One matched pair of alerts, IPAC above and DZA below. Each row "
+        "holds the fields of the alert, its science, template and difference "
+        "cutouts, and the photometry of its previous candidates. The pair is "
+        "the one whose history agrees between the pipelines and runs deepest."
+    )
+
+    message = f"IPAC candid {pair[0]}, DZA candid {pair[1]}."
+
+    return Section("An alert pair", text, pd.DataFrame(), {}, message, image=svg)
+
+
 def build_sections(night: str, data_dir: Path | None = None) -> list[Section]:
     """
     Run every check and report it
@@ -630,6 +654,7 @@ def build_sections(night: str, data_dir: Path | None = None) -> list[Section]:
         value_section(night, data_dir=data_dir),
         value_section(night, SOLAR_SYSTEM_GROUP, data_dir),
         value_section(night, HISTORY_GROUP, data_dir),
+        alert_section(night, data_dir),
     ]
 
 
@@ -738,6 +763,8 @@ td.description, .agree-full, .agree-high, .agree-mid, .agree-low,
 .agree-ignored {
   white-space: normal;
 }
+.figure svg { width: 100%; height: auto; display: block; }
+.figure { margin-top: 0.6rem; }
 .message {
   border-left: 3px solid var(--accent);
   background: var(--panel);
@@ -768,6 +795,7 @@ generated {{ generated }}</p>
 <h2>{{ section.title }}</h2>
 <p>{{ section.text }}</p>
 {{ section.html }}
+<div class="figure">{{ section.image }}</div>
 <p class="message">{{ section.message }}</p>
 {% endfor %}
 
@@ -800,7 +828,8 @@ def render_html(sections: list[Section], night: str, programids: list[int]) -> s
             {
                 "title": x.title,
                 "text": x.text,
-                "html": render_table(x.table, x.classes),
+                "html": render_table(x.table, x.classes) if len(x.table) else "",
+                "image": x.image,
                 "message": x.message,
             }
             for x in sections

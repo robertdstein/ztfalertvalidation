@@ -5,6 +5,7 @@ Scripts for plotting the contents of an alert
 import gzip
 import io
 import logging
+import re
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -222,20 +223,18 @@ def find_matched_pair(
     return matches["candid"].iloc[row], matches["match_candid"].iloc[row]
 
 
-def plot_alert_pair(
+def build_alert_figure(
     night: str,
-    path: Path,
     candids: tuple[int, int] | None = None,
     data_dir: Path | None = None,
-) -> tuple[int, int]:
+) -> tuple[Figure, tuple[int, int]]:
     """
-    Plot an alert of each pipeline for the same source, one above the other
+    Draw an alert of each pipeline for the same source, one above the other
 
     :param night: Night, as a 'YYYYMMDD' string
-    :param path: Path of the image to write
     :param candids: The pair to plot, or the longest history by default
     :param data_dir: Path to data directory
-    :return: The candid of the IPAC alert and of the DZA one
+    :return: The figure, and the candid of the IPAC alert and of the DZA one
     """
     pair = candids or find_matched_pair(night, data_dir)
 
@@ -243,6 +242,7 @@ def plot_alert_pair(
         "IPAC": load_avro(get_ipac_dir(night, data_dir) / f"{pair[0]}.avro")[0],
         "DZA": load_avro(get_dza_dir(night, data_dir) / f"{pair[1]}.avro")[0],
     }
+    alerts["DZA"]["objectId"] = rename_dza(alerts["DZA"]["objectId"])
 
     figure: Figure = plt.figure(figsize=(13, 7.5))
     grid = figure.add_gridspec(
@@ -256,8 +256,6 @@ def plot_alert_pair(
         left=0.04,
         right=0.98,
     )
-
-    alerts["DZA"]["objectId"] = rename_dza(alerts["DZA"]["objectId"])
 
     for row, (pipeline, record) in enumerate(alerts.items()):
         plot_fields(figure.add_subplot(grid[row, 0]), record)
@@ -279,6 +277,54 @@ def plot_alert_pair(
         )
 
     figure.suptitle(f"Alert pair of {night}", fontsize="large", y=0.98)
+
+    return figure, pair
+
+
+def render_alert_svg(
+    night: str,
+    candids: tuple[int, int] | None = None,
+    data_dir: Path | None = None,
+) -> tuple[str, tuple[int, int]]:
+    """
+    Draw an alert pair as an svg, sized to whatever holds it
+
+    :param night: Night, as a 'YYYYMMDD' string
+    :param candids: The pair to plot, or the longest history by default
+    :param data_dir: Path to data directory
+    :return: The svg, and the candid of the IPAC alert and of the DZA one
+    """
+    figure, pair = build_alert_figure(night, candids, data_dir)
+
+    drawing = io.StringIO()
+    figure.savefig(drawing, format="svg")
+    plt.close(figure)
+
+    svg = drawing.getvalue()
+    svg = svg[svg.index("<svg") :]
+
+    return (
+        re.sub(r'(<svg[^>]*?) width="[^"]*" height="[^"]*"', r"\1", svg, count=1),
+        pair,
+    )
+
+
+def plot_alert_pair(
+    night: str,
+    path: Path,
+    candids: tuple[int, int] | None = None,
+    data_dir: Path | None = None,
+) -> tuple[int, int]:
+    """
+    Plot an alert of each pipeline for the same source, one above the other
+
+    :param night: Night, as a 'YYYYMMDD' string
+    :param path: Path of the image to write
+    :param candids: The pair to plot, or the longest history by default
+    :param data_dir: Path to data directory
+    :return: The candid of the IPAC alert and of the DZA one
+    """
+    figure, pair = build_alert_figure(night, candids, data_dir)
     figure.savefig(path, dpi=130)
     plt.close(figure)
 
