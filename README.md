@@ -33,8 +33,8 @@ ztfalertvalidation 20261112
 ```
 
 This runs every check of the night, prints the result, and writes
-`report_<night>.html`, a single page holding the same tables with the
-description of each column and a plot of one alert pair.
+`report_<night>.html` into the night's directory, a single page holding the
+same tables with the description of each column and a plot of one alert pair.
 
 | option | |
 | --- | --- |

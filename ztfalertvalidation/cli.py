@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ztfalertvalidation.checks.values import CHECK_HISTORY
 from ztfalertvalidation.download import download_ipac_alerts
-from ztfalertvalidation.paths import get_ipac_dir
+from ztfalertvalidation.paths import get_ipac_dir, get_night_dir
 from ztfalertvalidation.report import (
     build_sections,
     get_programids,
@@ -85,7 +85,7 @@ def main(argv: list[str] | None = None) -> None:
     sections = build_sections(args.night, args.data_dir, args.check_history)
     print_report(sections, args.night)
 
-    path = Path(f"report_{args.night}.html")
+    path = get_night_dir(args.night, args.data_dir) / f"report_{args.night}.html"
     programids = get_programids(args.night, args.data_dir)
     path.write_text(render_html(sections, args.night, programids), encoding="utf-8")
 
