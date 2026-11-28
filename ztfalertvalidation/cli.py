@@ -6,7 +6,9 @@ import argparse
 import logging
 from pathlib import Path
 
+from ztfalertvalidation.checks.values import CHECK_HISTORY
 from ztfalertvalidation.download import download_ipac_alerts
+from ztfalertvalidation.paths import get_ipac_dir
 from ztfalertvalidation.report import (
     build_sections,
     get_programids,
@@ -36,18 +38,33 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         help="directory of alerts, taken from ZTF_DATA_DIR by default",
     )
     parser.add_argument(
-        "--html",
-        type=Path,
-        help="path of the report, 'report_<night>.html' by default",
-    )
-    parser.add_argument(
         "--download",
         action="store_true",
         help="download the public IPAC alerts first, unless they are there",
     )
-    parser.add_argument("--quiet", action="store_true", help="do not print the report")
+    parser.add_argument(
+        "--check-history",
+        action="store_true",
+        default=CHECK_HISTORY,
+        help="check the columns counting back over the survey, which the two "
+        "pipelines do not share",
+    )
 
     return parser.parse_args(argv)
+
+
+def find_alerts(night: str, data_dir: Path | None) -> None:
+    """
+    Stop with a word about downloading them where the IPAC alerts are missing
+
+    :param night: Night, as a 'YYYYMMDD' string
+    :param data_dir: Path to data directory
+    :return: None
+    """
+    try:
+        get_ipac_dir(night, data_dir)
+    except FileNotFoundError as error:
+        raise SystemExit(f"{error}. Pass --download to fetch them.") from error
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -63,13 +80,13 @@ def main(argv: list[str] | None = None) -> None:
     if args.download:
         download_ipac_alerts(args.night, args.data_dir)
 
-    sections = build_sections(args.night, args.data_dir)
+    find_alerts(args.night, args.data_dir)
 
-    if not args.quiet:
-        print_report(sections, args.night)
+    sections = build_sections(args.night, args.data_dir, args.check_history)
+    print_report(sections, args.night)
 
-    path = args.html or Path(f"report_{args.night}.html")
+    path = Path(f"report_{args.night}.html")
     programids = get_programids(args.night, args.data_dir)
-    path.write_text(render_html(sections, args.night, programids))
+    path.write_text(render_html(sections, args.night, programids), encoding="utf-8")
 
     logger.info(f"Wrote report to {path}")

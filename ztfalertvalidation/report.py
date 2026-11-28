@@ -27,6 +27,7 @@ from ztfalertvalidation.checks.quadrants import N_QUADRANTS
 from ztfalertvalidation.checks.values import (
     AGREEMENT_LABEL,
     AGREEMENT_LABELS,
+    CHECK_HISTORY,
     HISTORY_GROUP,
     SOLAR_SYSTEM_GROUP,
 )
@@ -73,9 +74,15 @@ VALUE_TEXTS = {
     ),
     HISTORY_GROUP: (
         "The columns counting back over the survey, over the same matched "
-        "pairs. The two pipelines do not share a history. These are measured "
-        "but not checked, and are greyed out. jdendhist is not among them."
+        "pairs. jdendhist is not among them."
     ),
+}
+HISTORY_NOTES = {
+    False: (
+        " The two pipelines do not share a history. These are measured but "
+        "not checked, and are greyed out."
+    ),
+    True: " These are checked like any other column.",
 }
 PHOTOMETRY_TITLES = {
     "magpsf": "PSF photometry",
@@ -606,16 +613,22 @@ def column_section(night: str, data_dir: Path | None = None) -> Section:
     return Section("Alert columns", text, table, {}, message)
 
 
-def value_section(night: str, group: str = "", data_dir: Path | None = None) -> Section:
+def value_section(
+    night: str,
+    group: str = "",
+    data_dir: Path | None = None,
+    check_history: bool = CHECK_HISTORY,
+) -> Section:
     """
     Report how closely each column of a matched alert agrees
 
     :param night: Night, as a 'YYYYMMDD' string
     :param group: Group of columns to report, or all the rest by default
     :param data_dir: Path to data directory
+    :param check_history: Whether a history column counts as checked
     :return: Section of the report
     """
-    values = compare_values(night, data_dir)
+    values = compare_values(night, data_dir, check_history)
     df = values[values["group"] == group].sort_values(
         ["checked", AGREEMENT_COLUMN, "median difference"],
         ascending=[False, True, True],
@@ -649,7 +662,11 @@ def value_section(night: str, group: str = "", data_dir: Path | None = None) -> 
         f"{agree(poor)} for fewer than 90% of them."
     )
 
-    return Section(VALUE_TITLES[group], VALUE_TEXTS[group], table, {}, message, classes)
+    described = VALUE_TEXTS[group]
+    if group == HISTORY_GROUP:
+        described += HISTORY_NOTES[check_history]
+
+    return Section(VALUE_TITLES[group], described, table, {}, message, classes)
 
 
 def alert_section(night: str, data_dir: Path | None = None) -> Section:
@@ -675,12 +692,17 @@ def alert_section(night: str, data_dir: Path | None = None) -> Section:
     return Section("An alert pair", text, pd.DataFrame(), {}, message, image=svg)
 
 
-def build_sections(night: str, data_dir: Path | None = None) -> list[Section]:
+def build_sections(
+    night: str,
+    data_dir: Path | None = None,
+    check_history: bool = CHECK_HISTORY,
+) -> list[Section]:
     """
     Run every check and report it
 
     :param night: Night, as a 'YYYYMMDD' string
     :param data_dir: Path to data directory
+    :param check_history: Whether a history column counts as checked
     :return: Sections of the report
     """
     return [
@@ -693,9 +715,9 @@ def build_sections(night: str, data_dir: Path | None = None) -> list[Section]:
         depth_section(night, data_dir),
         photometry_section(night, PRIMARY_MAG_COLUMN, data_dir),
         photometry_section(night, "magap", data_dir),
-        value_section(night, data_dir=data_dir),
-        value_section(night, SOLAR_SYSTEM_GROUP, data_dir),
-        value_section(night, HISTORY_GROUP, data_dir),
+        value_section(night, data_dir=data_dir, check_history=check_history),
+        value_section(night, SOLAR_SYSTEM_GROUP, data_dir, check_history),
+        value_section(night, HISTORY_GROUP, data_dir, check_history),
         alert_section(night, data_dir),
     ]
 
@@ -911,6 +933,6 @@ def write_html_report(night: str, path: Path, data_dir: Path | None = None) -> N
     sections = build_sections(night, data_dir)
     programids = get_programids(night, data_dir)
 
-    path.write_text(render_html(sections, night, programids))
+    path.write_text(render_html(sections, night, programids), encoding="utf-8")
 
     logger.info(f"Wrote report to {path}")
