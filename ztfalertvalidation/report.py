@@ -62,8 +62,8 @@ VALUE_TITLES = {
 VALUE_TEXTS = {
     "": (
         "One row per column of an alert, over every matched pair of the "
-        "night. A column of numbers agrees where both values round to the "
-        "same two decimal places, and any other column where the two are "
+        "night. A column of numbers agrees when both values round to the "
+        "same two decimal places, and any other column when the two are "
         "equal. The object name and the candid are left out. The history and "
         "solar system columns are tabled separately below."
     ),
@@ -73,9 +73,8 @@ VALUE_TEXTS = {
     ),
     HISTORY_GROUP: (
         "The columns counting back over the survey, over the same matched "
-        "pairs. The two pipelines do not share a history, so these are "
-        "measured but not checked, and are greyed out. jdendhist is not among "
-        "them."
+        "pairs. The two pipelines do not share a history. These are measured "
+        "but not checked, and are greyed out. jdendhist is not among them."
     ),
 }
 PHOTOMETRY_TITLES = {
@@ -151,6 +150,16 @@ def render_table(table: pd.DataFrame, classes: pd.DataFrame | None = None) -> st
         f"<table><thead><tr>{head}</tr></thead>"
         f"<tbody>{''.join(rows)}</tbody></table>"
     )
+
+
+def agree(count: int) -> str:
+    """
+    Match the verb to the number of columns it counts
+
+    :param count: Number of columns
+    :return: The verb
+    """
+    return "agrees" if count == 1 else "agree"
 
 
 def verdict(passed: bool) -> str:
@@ -265,7 +274,7 @@ def quadrant_section(night: str, data_dir: Path | None = None) -> Section:
     text = (
         "Both pipelines see the same raw images. Alerts of one exposure share "
         "a Julian date, and each quadrant read out for that exposure has its "
-        "own rcid, so a quadrant is one detector readout. The share of the "
+        "own rcid. A quadrant is one detector readout. The share of the "
         "first five rows is of all the night's quadrants, and of the last two "
         "is of the quadrants both pipelines processed."
     )
@@ -305,8 +314,8 @@ def describe_filters(failures: pd.DataFrame) -> str:
 
     return (
         f" {by_filter[worst] / len(failures):.0%} of the affected quadrants "
-        f"were taken in the {worst} filter, against "
-        f"{', '.join(f'{x} in {y}' for y, x in by_filter.items())} in all."
+        f"were taken in the {worst} filter: "
+        f"{', '.join(f'{x} in {y}' for y, x in by_filter.items())}."
     )
 
 
@@ -417,7 +426,7 @@ def crossmatch_section(night: str, data_dir: Path | None = None) -> Section:
     matched = counts["IPAC"][1] / len(ipac)
     text = (
         "Alerts are matched by position within one quadrant of one "
-        "exposure, since the two pipelines name the same source differently. "
+        "exposure. "
         f"An alert counts as matched when its counterpart lies within "
         f'{MVP_SEPARATION_ARCSEC}", the separation the MVP requires. The last '
         "row counts alerts on a quadrant both pipelines processed that have "
@@ -427,7 +436,7 @@ def crossmatch_section(night: str, data_dir: Path | None = None) -> Section:
     message = (
         f"{matched:.2%} of IPAC alerts have a DZA match within "
         f'{MVP_SEPARATION_ARCSEC}". The MVP requires more than '
-        f"{MVP_MATCH_FRACTION:.0%} of IPAC alerts to be matched, so this "
+        f"{MVP_MATCH_FRACTION:.0%} of IPAC alerts to be matched. This "
         f"requirement {verdict(matched > MVP_MATCH_FRACTION)}."
     )
 
@@ -463,9 +472,9 @@ def astrometry_section(night: str, data_dir: Path | None = None) -> Section:
 
     beyond = int((separations >= MVP_SEPARATION_ARCSEC).sum())
     text = (
-        "The separation of the two pipelines' positions, over every matched "
-        "pair. These are separations between the two pipelines, not absolute "
-        "astrometry."
+        "How far apart the two pipelines place the same alert, over every "
+        "matched pair. These are separations between the two pipelines, not "
+        "absolute astrometry."
     )
 
     message = (
@@ -576,8 +585,8 @@ def column_section(night: str, data_dir: Path | None = None) -> Section:
     table = pd.DataFrame({"columns": list(counts.values())}, index=list(counts))
 
     text = (
-        "The columns of an unpacked alert, with the type given by the schema "
-        "each pipeline wrote its alerts with. The cutouts, the previous "
+        "The columns of an unpacked alert, with the type each pipeline's "
+        "schema gives them. The cutouts, the previous "
         "candidates and the forced photometry history are left out, as they "
         "are when an alert is unpacked."
     )
@@ -635,9 +644,9 @@ def value_section(night: str, group: str = "", data_dir: Path | None = None) -> 
     full = int((df[AGREEMENT_COLUMN] >= FULL_AGREEMENT).sum())
     poor = int((df[AGREEMENT_COLUMN] < 0.9).sum())
     message = (
-        f"{full} of {len(df)} columns agree to two decimal places for at "
-        f"least {FULL_AGREEMENT:.2%} of matched pairs, and {poor} agree for "
-        f"fewer than 90% of them."
+        f"{full} of {len(df)} columns {agree(full)} to two decimal places "
+        f"for at least {FULL_AGREEMENT:.2%} of matched pairs, and {poor} "
+        f"{agree(poor)} for fewer than 90% of them."
     )
 
     return Section(VALUE_TITLES[group], VALUE_TEXTS[group], table, {}, message, classes)
