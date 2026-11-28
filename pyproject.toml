@@ -54,6 +54,9 @@ dev = [
     "jupyter",
 ]
 
+[project.scripts]
+ztfalertvalidation = "ztfalertvalidation.cli:main"
+
 [project.urls]
 Homepage = "https://github.com/robertdstein/ztfalertvalidation"
 

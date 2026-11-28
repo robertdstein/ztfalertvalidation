@@ -839,6 +839,26 @@ disk beside the alerts, as parquet.
 """)
 
 
+def print_report(sections: list[Section], night: str) -> None:
+    """
+    Print the report of a night
+
+    :param sections: Sections of the report
+    :param night: Night, as a 'YYYYMMDD' string
+    :return: None
+    """
+    print(build_summary(sections, night).to_string())
+
+    for section in sections:
+        print(f"\n{section.title}")
+        print("-" * len(section.title))
+
+        if len(section.table):
+            print(section.table.to_string())
+
+        print(f"\n{section.message}")
+
+
 def render_html(sections: list[Section], night: str, programids: list[int]) -> str:
     """
     Render the sections of a night as one self-contained html page
