@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ztfalertvalidation.tables import get_dza_table, get_ipac_table
+from ztfalertvalidation.tables import FILTER_NAMES, get_dza_table, get_ipac_table
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +50,28 @@ def compare_quadrants(night: str, data_dir: Path | None = None) -> pd.DataFrame:
     return df.astype("Int64")
 
 
+def get_exposure_filters(night: str, data_dir: Path | None = None) -> pd.Series:
+    """
+    Get the filter each exposure of a night was taken in
+
+    Every alert of an exposure carries the same filter, so one alert of it
+    gives the exposure's.
+
+    :param night: Night, as a 'YYYYMMDD' string
+    :param data_dir: Path to data directory
+    :return: Filter of each exposure, by jd
+    """
+    alerts = pd.concat(
+        [
+            get_ipac_table(night, data_dir)[["jd", "fid"]],
+            get_dza_table(night, data_dir)[["jd", "fid"]],
+        ]
+    )
+    filters = alerts.drop_duplicates("jd").set_index("jd")["fid"]
+
+    return filters.map(FILTER_NAMES)
+
+
 def list_asymmetric_failures(night: str, data_dir: Path | None = None) -> pd.DataFrame:
     """
     List the quadrants that one pipeline processed and the other did not
@@ -64,6 +86,11 @@ def list_asymmetric_failures(night: str, data_dir: Path | None = None) -> pd.Dat
     """
     df = compare_quadrants(night, data_dir)
     failures = df[(df == 0).any(axis="columns")]
+
+    filters = get_exposure_filters(night, data_dir)
+    failures = failures.assign(
+        filter=filters.reindex(failures.index.get_level_values("jd")).to_numpy()
+    )
 
     logger.info(f"Found {len(failures)} asymmetric processing failures")
 

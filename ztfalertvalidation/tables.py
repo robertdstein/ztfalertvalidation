@@ -13,6 +13,8 @@ from ztfalertvalidation.paths import get_dza_dir, get_ipac_dir, get_night_dir
 
 logger = logging.getLogger(__name__)
 
+FILTER_NAMES = {1: "g", 2: "r", 3: "i"}
+
 
 def load_cached_table(alert_dir: Path, table_path: Path) -> pd.DataFrame:
     """

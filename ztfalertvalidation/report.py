@@ -18,6 +18,7 @@ from ztfalertvalidation.checks import (
     compare_values,
     compare_volume,
     fraction_within,
+    get_exposure_filters,
     get_quadrant_depth,
     list_asymmetric_failures,
 )
@@ -287,6 +288,26 @@ def quadrant_section(night: str, data_dir: Path | None = None) -> Section:
     return Section("Quadrant coverage", text, table, summary, message)
 
 
+def describe_filters(failures: pd.DataFrame) -> str:
+    """
+    Say which filters the affected quadrants were taken in
+
+    :param failures: Quadrants only one pipeline processed
+    :return: One sentence, or nothing where no quadrant is affected
+    """
+    if failures.empty:
+        return ""
+
+    by_filter = failures["filter"].value_counts()
+    worst = by_filter.index[0]
+
+    return (
+        f" {by_filter[worst] / len(failures):.0%} of the affected quadrants "
+        f"were taken in the {worst} filter, against "
+        f"{', '.join(f'{x} in {y}' for y, x in by_filter.items())} in all."
+    )
+
+
 def failure_section(night: str, data_dir: Path | None = None) -> Section:
     """
     Report the quadrants only one pipeline processed
@@ -320,13 +341,18 @@ def failure_section(night: str, data_dir: Path | None = None) -> Section:
             }
         )
     )
+    table.insert(
+        0,
+        "filter",
+        get_exposure_filters(night, data_dir).reindex(table.index).to_numpy(),
+    )
     table.index = [f"{x:.6f}" for x in table.index]
 
     text = (
         "One row per exposure, counting the quadrants of that exposure that "
-        "only one pipeline produced alerts for. The "
-        f"{N_WORST} exposures with the most affected quadrants are listed, by "
-        "Julian date; the rest are in the table on disk."
+        "only one pipeline produced alerts for, and the filter it was taken "
+        f"in. The {N_WORST} exposures with the most affected quadrants are "
+        "listed, by Julian date; the rest are in the table on disk."
     )
 
     message = (
@@ -335,7 +361,7 @@ def failure_section(night: str, data_dir: Path | None = None) -> Section:
         f"of the two pipelines. Of the night's quadrants, "
         f"{ipac_only / len(quadrants):.1%} were processed by IPAC alone and "
         f"{dza_only / len(quadrants):.1%} by DZA alone."
-    )
+    ) + describe_filters(df)
 
     summary = {
         "Quadrants only IPAC processed": (
