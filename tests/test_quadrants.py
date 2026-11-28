@@ -30,11 +30,13 @@ def build_example(data_dir: Path) -> None:
             "objectId": ["ZTF00a", "ZTF00b", "ZTF00c"],
             "jd": [1.0, 1.0, 1.0],
             "rcid": [8, 8, 9],
+            "fid": [1, 1, 1],
         },
         "dza": {
             "objectId": ["ZTF00x", "ZTF00y", "ZTF00z"],
             "jd": [1.0, 1.0, 2.0],
             "rcid": [8, 9, 8],
+            "fid": [1, 1, 2],
         },
     }
     for pipeline, values in alerts.items():
@@ -69,4 +71,6 @@ class TestQuadrants(unittest.TestCase):
             df = list_asymmetric_failures(NIGHT, data_dir)
 
             self.assertEqual(list(df.index), [(2.0, 8)])
-            self.assertEqual(list(df.loc[(2.0, 8)]), [0, 1])
+
+            # the counts of each pipeline, and the filter of the exposure
+            self.assertEqual(list(df.loc[(2.0, 8)]), [0, 1, "r"])

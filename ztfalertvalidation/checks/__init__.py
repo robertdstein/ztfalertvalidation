@@ -11,6 +11,7 @@ from ztfalertvalidation.checks.photometry import (
 )
 from ztfalertvalidation.checks.quadrants import (
     compare_quadrants,
+    get_exposure_filters,
     list_asymmetric_failures,
 )
 from ztfalertvalidation.checks.values import compare_values

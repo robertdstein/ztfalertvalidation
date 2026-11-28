@@ -18,6 +18,7 @@ from ztfalertvalidation.checks import (
     compare_values,
     compare_volume,
     fraction_within,
+    get_exposure_filters,
     get_quadrant_depth,
     list_asymmetric_failures,
 )
@@ -34,6 +35,7 @@ from ztfalertvalidation.crossmatch import (
     get_matched_dza_table,
     get_matched_ipac_table,
 )
+from ztfalertvalidation.plots import render_alert_svg
 from ztfalertvalidation.tables import get_dza_table, get_ipac_table
 
 logger = logging.getLogger(__name__)
@@ -92,6 +94,7 @@ class Section:
     summary: dict[str, str]
     message: str
     classes: pd.DataFrame | None = None
+    image: str = ""
 
 
 def format_number(value: float) -> str:
@@ -285,6 +288,26 @@ def quadrant_section(night: str, data_dir: Path | None = None) -> Section:
     return Section("Quadrant coverage", text, table, summary, message)
 
 
+def describe_filters(failures: pd.DataFrame) -> str:
+    """
+    Say which filters the affected quadrants were taken in
+
+    :param failures: Quadrants only one pipeline processed
+    :return: One sentence, or nothing where no quadrant is affected
+    """
+    if failures.empty:
+        return ""
+
+    by_filter = failures["filter"].value_counts()
+    worst = by_filter.index[0]
+
+    return (
+        f" {by_filter[worst] / len(failures):.0%} of the affected quadrants "
+        f"were taken in the {worst} filter, against "
+        f"{', '.join(f'{x} in {y}' for y, x in by_filter.items())} in all."
+    )
+
+
 def failure_section(night: str, data_dir: Path | None = None) -> Section:
     """
     Report the quadrants only one pipeline processed
@@ -318,13 +341,18 @@ def failure_section(night: str, data_dir: Path | None = None) -> Section:
             }
         )
     )
+    table.insert(
+        0,
+        "filter",
+        get_exposure_filters(night, data_dir).reindex(table.index).to_numpy(),
+    )
     table.index = [f"{x:.6f}" for x in table.index]
 
     text = (
         "One row per exposure, counting the quadrants of that exposure that "
-        "only one pipeline produced alerts for. The "
-        f"{N_WORST} exposures with the most affected quadrants are listed, by "
-        "Julian date; the rest are in the table on disk."
+        "only one pipeline produced alerts for, and the filter it was taken "
+        f"in. The {N_WORST} exposures with the most affected quadrants are "
+        "listed, by Julian date; the rest are in the table on disk."
     )
 
     message = (
@@ -333,7 +361,7 @@ def failure_section(night: str, data_dir: Path | None = None) -> Section:
         f"of the two pipelines. Of the night's quadrants, "
         f"{ipac_only / len(quadrants):.1%} were processed by IPAC alone and "
         f"{dza_only / len(quadrants):.1%} by DZA alone."
-    )
+    ) + describe_filters(df)
 
     summary = {
         "Quadrants only IPAC processed": (
@@ -349,7 +377,7 @@ def failure_section(night: str, data_dir: Path | None = None) -> Section:
 
 def crossmatch_section(night: str, data_dir: Path | None = None) -> Section:
     """
-    Report how the sources of the two pipelines map onto each other
+    Report how the alerts of the two pipelines map onto each other
 
     :param night: Night, as a 'YYYYMMDD' string
     :param data_dir: Path to data directory
@@ -381,25 +409,27 @@ def crossmatch_section(night: str, data_dir: Path | None = None) -> Section:
     )
     table["IPAC share"] = [f"{x / len(ipac):.2%}" for x in counts["IPAC"]]
 
-    matched = counts["IPAC"][1] / len(ipac)
+    close = int((ipac["DZAdist"] < MVP_SEPARATION_ARCSEC).sum())
+    matched = close / len(ipac)
     text = (
-        "Sources are matched by position within one quadrant of one "
+        "Alerts are matched by position within one quadrant of one "
         "exposure, since the two pipelines name the same source differently. "
-        f"A source counts as matched when its counterpart lies within "
+        f"An alert counts as matched when its counterpart lies within "
         f'{MAX_SEPARATION_ARCSEC:.0f}". The last row counts alerts on a '
         "quadrant both pipelines processed that have no counterpart within "
         "that radius. The shares are of IPAC alerts."
     )
 
     message = (
-        f"{matched:.2%} of IPAC alerts have a DZA match. The MVP requires more "
-        f"than {MVP_MATCH_FRACTION:.0%} of IPAC alerts to be matched, so this "
+        f"{matched:.2%} of IPAC alerts have a DZA match within "
+        f'{MVP_SEPARATION_ARCSEC}". The MVP requires more than '
+        f"{MVP_MATCH_FRACTION:.0%} of IPAC alerts to be matched, so this "
         f"requirement {verdict(matched > MVP_MATCH_FRACTION)}."
     )
 
     summary = {
-        f'Sources matched (within {MAX_SEPARATION_ARCSEC:.0f}")': (
-            f"{counts['IPAC'][1]:,} ({matched:.2%} of IPAC alerts)"
+        f'Alerts matched (within {MVP_SEPARATION_ARCSEC}")': (
+            f"{close:,} ({matched:.2%} of IPAC alerts)"
         ),
     }
 
@@ -408,7 +438,7 @@ def crossmatch_section(night: str, data_dir: Path | None = None) -> Section:
 
 def astrometry_section(night: str, data_dir: Path | None = None) -> Section:
     """
-    Report how closely the two pipelines agree on where a source is
+    Report how closely the two pipelines agree on where an alert is
 
     :param night: Night, as a 'YYYYMMDD' string
     :param data_dir: Path to data directory
@@ -479,7 +509,7 @@ def photometry_section(
     night: str, column: str, data_dir: Path | None = None
 ) -> Section:
     """
-    Report how closely the two pipelines agree on one magnitude of a source
+    Report how closely the two pipelines agree on one magnitude of an alert
 
     :param night: Night, as a 'YYYYMMDD' string
     :param column: Magnitude to compare, such as 'magpsf'
@@ -499,7 +529,7 @@ def photometry_section(
 
     text = (
         f"The difference between the {column} the two pipelines measure for "
-        "one matched source, as a fraction of the flux and as a magnitude."
+        "one matched alert, as a fraction of the flux and as a magnitude."
     )
 
     message = (
@@ -510,7 +540,7 @@ def photometry_section(
 
     summary = (
         {
-            f"Sources within {MVP_FLUX_FRACTION:.0%} in flux": (
+            f"Alerts within {MVP_FLUX_FRACTION:.0%} in flux": (
                 f"{agreeing / pairs:.3%} of matched pairs"
             )
         }
@@ -609,6 +639,29 @@ def value_section(night: str, group: str = "", data_dir: Path | None = None) -> 
     return Section(VALUE_TITLES[group], VALUE_TEXTS[group], table, {}, message, classes)
 
 
+def alert_section(night: str, data_dir: Path | None = None) -> Section:
+    """
+    Show one alert of each pipeline for the same source
+
+    :param night: Night, as a 'YYYYMMDD' string
+    :param data_dir: Path to data directory
+    :return: Section of the report
+    """
+    svg, pair = render_alert_svg(night, data_dir=data_dir)
+
+    text = (
+        "One matched pair of alerts, IPAC above and DZA below. Each row "
+        "holds the fields of the alert, its science, template and difference "
+        "cutouts, and the photometry of its previous candidates. The pair "
+        "is drawn at random from those with more than one prior detection, "
+        "where both pipelines give the same ndethist and jdstarthist."
+    )
+
+    message = f"IPAC candid {pair[0]}, DZA candid {pair[1]}."
+
+    return Section("An alert pair", text, pd.DataFrame(), {}, message, image=svg)
+
+
 def build_sections(night: str, data_dir: Path | None = None) -> list[Section]:
     """
     Run every check and report it
@@ -630,6 +683,7 @@ def build_sections(night: str, data_dir: Path | None = None) -> list[Section]:
         value_section(night, data_dir=data_dir),
         value_section(night, SOLAR_SYSTEM_GROUP, data_dir),
         value_section(night, HISTORY_GROUP, data_dir),
+        alert_section(night, data_dir),
     ]
 
 
@@ -738,6 +792,8 @@ td.description, .agree-full, .agree-high, .agree-mid, .agree-low,
 .agree-ignored {
   white-space: normal;
 }
+.figure svg { width: 100%; height: auto; display: block; }
+.figure { margin-top: 0.6rem; }
 .message {
   border-left: 3px solid var(--accent);
   background: var(--panel);
@@ -768,6 +824,7 @@ generated {{ generated }}</p>
 <h2>{{ section.title }}</h2>
 <p>{{ section.text }}</p>
 {{ section.html }}
+<div class="figure">{{ section.image }}</div>
 <p class="message">{{ section.message }}</p>
 {% endfor %}
 
@@ -800,7 +857,8 @@ def render_html(sections: list[Section], night: str, programids: list[int]) -> s
             {
                 "title": x.title,
                 "text": x.text,
-                "html": render_table(x.table, x.classes),
+                "html": render_table(x.table, x.classes) if len(x.table) else "",
+                "image": x.image,
                 "message": x.message,
             }
             for x in sections
