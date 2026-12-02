@@ -100,10 +100,10 @@ class TestReport(unittest.TestCase):
             section = quadrant_section(NIGHT, data_dir)
             table = section.table["quadrants"]
 
-            # one exposure of 64 quadrants, of which only rcid 8 holds alerts
+            # one exposure of 64 quadrants, of which rcid 8 and 9 hold alerts
             self.assertEqual(table.loc["quadrants in the night"], 64)
             self.assertEqual(table.loc["with alerts from both pipelines"], 1)
-            self.assertEqual(table.loc["with no alerts from either pipeline"], 63)
+            self.assertEqual(table.loc["with no alerts from either pipeline"], 62)
 
     def test_agreement_is_colour_coded(self):
         """Test that a column's agreement carries a class the page can colour"""
