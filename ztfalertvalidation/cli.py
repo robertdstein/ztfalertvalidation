@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ztfalertvalidation.checks.values import CHECK_HISTORY
 from ztfalertvalidation.download import download_ipac_alerts
+from ztfalertvalidation.logs import write_failure_log
 from ztfalertvalidation.paths import get_ipac_dir, get_night_dir
 from ztfalertvalidation.report import (
     build_sections,
@@ -85,8 +86,13 @@ def main(argv: list[str] | None = None) -> None:
     sections = build_sections(args.night, args.data_dir, args.check_history)
     print_report(sections, args.night)
 
-    path = get_night_dir(args.night, args.data_dir) / f"report_{args.night}.html"
+    night_dir = get_night_dir(args.night, args.data_dir)
+
+    path = night_dir / f"report_{args.night}.html"
     programids = get_programids(args.night, args.data_dir)
     path.write_text(render_html(sections, args.night, programids), encoding="utf-8")
-
     logger.info(f"Wrote report to {path}")
+
+    write_failure_log(
+        args.night, night_dir / f"failures_{args.night}.csv", args.data_dir
+    )
