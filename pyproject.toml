@@ -39,6 +39,7 @@ dependencies = [
     "scipy",
     "matplotlib",
     "jinja2",
+    "confluent-kafka",
 ]
 
 [project.optional-dependencies]
