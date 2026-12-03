@@ -43,10 +43,12 @@ consume_dza_alerts("20261112")
 ```
 
 `consume_dza_alerts` authenticates against the broker with SASL over SSL,
-and writes each alert into the night's `dza` directory as `<candid>.avro`. It
-reads the three `ztf_<night>_programid<N>` topics of the night, each from its
-first alert, so a rerun covers the night again from scratch. `DZA_KAFKA_GROUP`
-names the consumer group, which otherwise defaults to `ztfalertvalidation`.
+and writes each alert into the night's `dza` directory as `<candid>.avro`. A
+night is carried by three `ztf_<night>_programid<N>` topics, of which the
+public alerts of program 1 are read by default; `program_ids` asks for the
+others. A topic is read from its first alert, so a rerun covers the night
+again from scratch. `DZA_KAFKA_GROUP` names the consumer group, which
+otherwise defaults to `ztfalertvalidation`.
 
 ## Usage
 

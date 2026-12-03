@@ -4,6 +4,7 @@ Scripts for consuming DZA alerts from a kafka stream
 
 import logging
 import os
+from collections.abc import Sequence
 from io import BytesIO
 from pathlib import Path
 
@@ -22,7 +23,7 @@ GROUP_KEY = "DZA_KAFKA_GROUP"
 
 DEFAULT_GROUP = "ztfalertvalidation"
 TOPIC_PATTERN = "ztf_{night}_programid{programid}"
-PROGRAM_IDS = [1, 2, 3]
+DEFAULT_PROGRAM_IDS = (1,)
 SECURITY_PROTOCOL = "SASL_SSL"
 SASL_MECHANISM = "SCRAM-SHA-512"
 POLL_TIMEOUT = 30.0
@@ -45,14 +46,20 @@ def get_credential(key: str) -> str:
     return value
 
 
-def get_topics(night: str) -> list[str]:
+def get_topics(
+    night: str, program_ids: Sequence[int] = DEFAULT_PROGRAM_IDS
+) -> list[str]:
     """
-    Get the topics carrying the alerts of a night, one for each program
+    Get the topics carrying the alerts of a night
+
+    A night is carried by three topics, one for each program. The comparison
+    runs on the public alerts of program 1, so that topic is read by default.
 
     :param night: Night, as a 'YYYYMMDD' string
+    :param program_ids: Programs to read
     :return: Topics of the night
     """
-    return [TOPIC_PATTERN.format(night=night, programid=x) for x in PROGRAM_IDS]
+    return [TOPIC_PATTERN.format(night=night, programid=x) for x in program_ids]
 
 
 def check_topics(consumer: Consumer, topics: list[str], timeout: float) -> None:
@@ -129,19 +136,23 @@ def save_alert(message: bytes, alert_dir: Path) -> Path:
 
 
 def consume_dza_alerts(
-    night: str, data_dir: Path | None = None, timeout: float = POLL_TIMEOUT
+    night: str,
+    data_dir: Path | None = None,
+    program_ids: Sequence[int] = DEFAULT_PROGRAM_IDS,
+    timeout: float = POLL_TIMEOUT,
 ) -> Path:
     """
     Consume the DZA alerts of a night, and write them beside the IPAC ones
 
-    Every topic of the night is read from its first alert, whatever offsets
-    the consumer group has committed, so each run covers the whole night. Each
-    alert is named by its candid, and one consumed twice is written once. A
-    broker that cannot be reached, or that is missing a topic of the night,
-    raises rather than giving back no alerts.
+    Each topic asked for is read from its first alert, whatever offsets the
+    consumer group has committed, so a run covers the whole night. Each alert
+    is named by its candid, and one consumed twice is written once. A broker
+    that cannot be reached, or that is missing a topic of the night, raises
+    rather than giving back no alerts.
 
     :param night: Night, as a 'YYYYMMDD' string
     :param data_dir: Path to data directory
+    :param program_ids: Programs to read
     :param timeout: Seconds to wait for an alert before giving up on the topics
     :return: Path to the directory of alerts
     """
@@ -149,7 +160,7 @@ def consume_dza_alerts(
     alert_dir.mkdir(parents=True, exist_ok=True)
 
     consumer = Consumer(get_config())
-    topics = get_topics(night)
+    topics = get_topics(night, program_ids)
     check_topics(consumer, topics, timeout)
 
     consumer.subscribe(topics, on_assign=rewind)
