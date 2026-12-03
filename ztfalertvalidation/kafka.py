@@ -7,7 +7,7 @@ import os
 from io import BytesIO
 from pathlib import Path
 
-from confluent_kafka import Consumer
+from confluent_kafka import OFFSET_BEGINNING, Consumer, TopicPartition
 from tqdm import tqdm
 
 from ztfalertvalidation.avro import read_avro
@@ -19,10 +19,10 @@ BROKER_KEY = "DZA_KAFKA_BROKER"
 USERNAME_KEY = "DZA_KAFKA_USERNAME"
 PASSWORD_KEY = "DZA_KAFKA_PASSWORD"
 GROUP_KEY = "DZA_KAFKA_GROUP"
-TOPIC_PREFIX_KEY = "DZA_KAFKA_TOPIC_PREFIX"
 
 DEFAULT_GROUP = "ztfalertvalidation"
-DEFAULT_TOPIC_PREFIX = "dza_"
+TOPIC_PATTERN = "ztf_{night}_programid{programid}"
+PROGRAM_IDS = [1, 2, 3]
 SECURITY_PROTOCOL = "SASL_SSL"
 SASL_MECHANISM = "SCRAM-SHA-512"
 POLL_TIMEOUT = 30.0
@@ -45,14 +45,46 @@ def get_credential(key: str) -> str:
     return value
 
 
-def get_topic(night: str) -> str:
+def get_topics(night: str) -> list[str]:
     """
-    Get the topic carrying the DZA alerts of a night
+    Get the topics carrying the alerts of a night, one for each program
 
     :param night: Night, as a 'YYYYMMDD' string
-    :return: Topic
+    :return: Topics of the night
     """
-    return f"{os.getenv(TOPIC_PREFIX_KEY, DEFAULT_TOPIC_PREFIX)}{night}"
+    return [TOPIC_PATTERN.format(night=night, programid=x) for x in PROGRAM_IDS]
+
+
+def check_topics(consumer: Consumer, topics: list[str], timeout: float) -> None:
+    """
+    Confirm that the broker can be reached, and that it carries the topics
+
+    :param consumer: Consumer to ask for the topics
+    :param topics: Topics to look for
+    :param timeout: Seconds to wait for the broker
+    :return: None
+    """
+    available = consumer.list_topics(timeout=timeout).topics
+    missing = [x for x in topics if x not in available]
+
+    if len(missing) > 0:
+        err = f"The broker does not carry {missing}"
+        logger.error(err)
+        raise RuntimeError(err)
+
+
+def rewind(consumer: Consumer, partitions: list[TopicPartition]) -> None:
+    """
+    Take each partition assigned to a consumer from its first alert
+
+    :param consumer: Consumer being assigned the partitions
+    :param partitions: Partitions assigned
+    :return: None
+    """
+    for partition in partitions:
+        partition.offset = OFFSET_BEGINNING
+
+    consumer.assign(partitions)
 
 
 def get_config() -> dict[str, str | bool]:
@@ -71,7 +103,6 @@ def get_config() -> dict[str, str | bool]:
         "sasl.mechanism": SASL_MECHANISM,
         "sasl.username": get_credential(USERNAME_KEY),
         "sasl.password": get_credential(PASSWORD_KEY),
-        "auto.offset.reset": "earliest",
         "enable.auto.commit": False,
     }
 
@@ -103,30 +134,26 @@ def consume_dza_alerts(
     """
     Consume the DZA alerts of a night, and write them beside the IPAC ones
 
-    The topic is read from its start, and offsets are left uncommitted, so a
-    run covers the whole night. Each alert is named by its candid, and one
-    consumed twice is written once. A broker that cannot be reached, or that
-    does not carry the topic, raises rather than giving back no alerts.
+    Every topic of the night is read from its first alert, whatever offsets
+    the consumer group has committed, so each run covers the whole night. Each
+    alert is named by its candid, and one consumed twice is written once. A
+    broker that cannot be reached, or that is missing a topic of the night,
+    raises rather than giving back no alerts.
 
     :param night: Night, as a 'YYYYMMDD' string
     :param data_dir: Path to data directory
-    :param timeout: Seconds to wait for an alert before giving up on the topic
+    :param timeout: Seconds to wait for an alert before giving up on the topics
     :return: Path to the directory of alerts
     """
-    topic = get_topic(night)
     alert_dir = get_data_dir(data_dir) / night / DZA_DIR_NAME
     alert_dir.mkdir(parents=True, exist_ok=True)
 
     consumer = Consumer(get_config())
-    topics = consumer.list_topics(topic, timeout=timeout).topics
+    topics = get_topics(night)
+    check_topics(consumer, topics, timeout)
 
-    if topics[topic].error is not None:
-        err = f"The broker does not carry '{topic}': {topics[topic].error}"
-        logger.error(err)
-        raise RuntimeError(err)
-
-    consumer.subscribe([topic])
-    logger.info(f"Consuming '{topic}' into {alert_dir}")
+    consumer.subscribe(topics, on_assign=rewind)
+    logger.info(f"Consuming {topics} into {alert_dir}")
 
     count = 0
 
@@ -136,11 +163,18 @@ def consume_dza_alerts(
                 error = message.error()
 
                 if error is not None:
-                    err = f"Consuming '{topic}' failed: {error}"
+                    err = f"Consuming {topics} failed: {error}"
                     logger.error(err)
                     raise RuntimeError(err)
 
-                save_alert(message.value(), alert_dir)
+                value = message.value()
+
+                if value is None:
+                    err = f"Found a message carrying no alert in {topics}"
+                    logger.error(err)
+                    raise ValueError(err)
+
+                save_alert(value, alert_dir)
                 count += 1
                 progress.update()
     finally:

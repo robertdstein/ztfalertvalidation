@@ -30,6 +30,7 @@ from ztfalertvalidation.download import (
     get_ipac_url,
     unpack_alerts,
 )
+from ztfalertvalidation.kafka import consume_dza_alerts
 from ztfalertvalidation.logs import build_failure_table, write_failure_log
 from ztfalertvalidation.paths import (
     get_data_dir,

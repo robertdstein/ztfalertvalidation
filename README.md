@@ -42,11 +42,11 @@ from ztfalertvalidation import consume_dza_alerts
 consume_dza_alerts("20261112")
 ```
 
-`consume_dza_alerts` authenticates against the broker over SSL, reads the
-`dza_<night>` topic from its start, and writes each alert into the night's
-`dza` directory as `<candid>.avro`. `DZA_KAFKA_GROUP` and
-`DZA_KAFKA_TOPIC_PREFIX` name the consumer group and the topic prefix, which
-otherwise default to `ztfalertvalidation` and `dza_`.
+`consume_dza_alerts` authenticates against the broker with SASL over SSL,
+and writes each alert into the night's `dza` directory as `<candid>.avro`. It
+reads the three `ztf_<night>_programid<N>` topics of the night, each from its
+first alert, so a rerun covers the night again from scratch. `DZA_KAFKA_GROUP`
+names the consumer group, which otherwise defaults to `ztfalertvalidation`.
 
 ## Usage
 
