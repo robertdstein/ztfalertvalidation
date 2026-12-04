@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ztfalertvalidation.checks.values import CHECK_HISTORY
 from ztfalertvalidation.download import download_ipac_alerts
+from ztfalertvalidation.kafka import consume_dza_alerts
 from ztfalertvalidation.logs import write_failure_log
 from ztfalertvalidation.paths import get_ipac_dir, get_night_dir
 from ztfalertvalidation.report import (
@@ -52,6 +53,54 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     )
 
     return parser.parse_args(argv)
+
+
+def parse_download_arguments(argv: list[str] | None = None) -> argparse.Namespace:
+    """
+    Read the arguments of a download
+
+    :param argv: Arguments to read, or those of the command line
+    :return: The arguments
+    """
+    parser = argparse.ArgumentParser(
+        description="Download the alerts of a night from both pipelines"
+    )
+    parser.add_argument("night", help="night to download, as 'YYYYMMDD'")
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        help="directory of alerts, taken from ZTF_DATA_DIR by default",
+    )
+
+    pipeline = parser.add_mutually_exclusive_group()
+    pipeline.add_argument(
+        "--dza-only", action="store_true", help="consume the DZA alerts alone"
+    )
+    pipeline.add_argument(
+        "--ipac-only", action="store_true", help="download the IPAC alerts alone"
+    )
+
+    return parser.parse_args(argv)
+
+
+def download(argv: list[str] | None = None) -> None:
+    """
+    Download the alerts of a night from the DZA stream and the IPAC archive
+
+    The DZA alerts are consumed first, while their topics still carry the
+    night.
+
+    :param argv: Arguments to read, or those of the command line
+    :return: None
+    """
+    args = parse_download_arguments(argv)
+    logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
+
+    if not args.ipac_only:
+        consume_dza_alerts(args.night, args.data_dir)
+
+    if not args.dza_only:
+        download_ipac_alerts(args.night, args.data_dir)
 
 
 def find_alerts(night: str, data_dir: Path | None) -> None:

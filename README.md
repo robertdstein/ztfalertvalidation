@@ -53,6 +53,15 @@ otherwise defaults to `ztfalertvalidation`.
 ## Usage
 
 ```bash
+ztfalertvalidation-download 20261112
+```
+
+This consumes the DZA alerts of the night into its `dza` directory, then
+downloads and unpacks the public IPAC alerts beside them. `--dza-only` and
+`--ipac-only` ask for one pipeline, and `--data-dir` names the directory of
+alerts.
+
+```bash
 ztfalertvalidation 20261112
 ```
 
