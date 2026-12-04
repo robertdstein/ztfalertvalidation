@@ -23,7 +23,7 @@ from ztfalertvalidation.checks import (
     list_asymmetric_failures,
 )
 from ztfalertvalidation.checks.photometry import PRIMARY_MAG_COLUMN
-from ztfalertvalidation.checks.quadrants import N_QUADRANTS
+from ztfalertvalidation.checks.quadrants import N_QUADRANTS, count_exposures
 from ztfalertvalidation.checks.values import (
     AGREEMENT_LABEL,
     AGREEMENT_LABELS,
@@ -149,11 +149,14 @@ def render_table(table: pd.DataFrame, classes: pd.DataFrame | None = None) -> st
         f"<th>{x}</th>" for x in [table.index.name or ""] + list(table.columns)
     )
     rows = []
+    cell_classes = None if classes is None else classes.to_dict()
 
     for name, row in table.iterrows():
         cells = ""
         for column, value in row.items():
-            style = "" if classes is None else f' class="{classes.loc[name, column]}"'
+            style = ""
+            if cell_classes is not None:
+                style = f' class="{cell_classes[column][name]}"'
             cells += f"<td{style}>{value}</td>"
         rows.append(f"<tr><th>{name}</th>{cells}</tr>")
 
@@ -301,7 +304,7 @@ def quadrant_section(night: str, data_dir: Path | None = None) -> Section:
     )
 
     summary = {
-        "Exposures": f"{df.index.levshape[0]:,}",
+        "Exposures": f"{count_exposures(df):,}",
         "Quadrants processed by both": (
             f"{len(both):,} ({len(both) / len(df):.1%} of the night)"
         ),
@@ -343,7 +346,7 @@ def failure_section(night: str, data_dir: Path | None = None) -> Section:
 
     ipac_only = int(df["n_dza"].eq(0).sum())
     dza_only = int(df["n_ipac"].eq(0).sum())
-    n_exposures = quadrants.index.levshape[0]
+    n_exposures = count_exposures(quadrants)
     affected = df.index.get_level_values("jd").nunique()
 
     per_exposure = (
@@ -508,10 +511,11 @@ def depth_section(night: str, data_dir: Path | None = None) -> Section:
     :return: Section of the report
     """
     df = compare_depth(night, data_dir)
+    differences = df.iloc[:, 0]
     quadrants = len(get_quadrant_depth(night, data_dir))
 
     table = pd.DataFrame(
-        {"limiting magnitude difference": [f"{x:.6f}" for x in df.iloc[:, 0]]},
+        {"limiting magnitude difference": [f"{x:.6f}" for x in differences]},
         index=df.index,
     )
 
@@ -523,7 +527,7 @@ def depth_section(night: str, data_dir: Path | None = None) -> Section:
 
     message = (
         f"Over {quadrants:,} quadrants, the limiting magnitudes agree to "
-        f"within {df.iloc[-1, 0]:.6f} magnitudes at the 99th percentile."
+        f"within {differences.iloc[-1]:.6f} magnitudes at the 99th percentile."
     )
 
     return Section("Limiting magnitude", text, table, {}, message)

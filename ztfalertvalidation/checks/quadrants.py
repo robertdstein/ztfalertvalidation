@@ -46,9 +46,19 @@ def compare_quadrants(night: str, data_dir: Path | None = None) -> pd.DataFrame:
     seen = df.notna().any(axis="columns")
     df[seen] = df[seen].fillna(0)
 
-    logger.info(f"Found {len(df)} quadrants over {df.index.levshape[0]} exposures")
+    logger.info(f"Found {len(df)} quadrants over {count_exposures(df)} exposures")
 
     return df.astype("Int64")
+
+
+def count_exposures(df: pd.DataFrame) -> int:
+    """
+    Count the exposures of a table indexed by exposure and quadrant
+
+    :param df: Table of quadrants
+    :return: Number of exposures
+    """
+    return int(df.index.get_level_values("jd").nunique())
 
 
 def get_exposure_filters(night: str, data_dir: Path | None = None) -> pd.Series:
