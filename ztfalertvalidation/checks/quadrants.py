@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 GROUP_COLUMNS = ["jd", "rcid"]
 N_QUADRANTS = 64
+PID_COLUMN = "pid"
 
 
 def compare_quadrants(night: str, data_dir: Path | None = None) -> pd.DataFrame:
@@ -70,6 +71,30 @@ def get_exposure_filters(night: str, data_dir: Path | None = None) -> pd.Series:
     filters = alerts.drop_duplicates("jd").set_index("jd")["fid"]
 
     return filters.map(FILTER_NAMES)
+
+
+def get_quadrant_pids(night: str, data_dir: Path | None = None) -> pd.DataFrame:
+    """
+    Get the science image each pipeline processed for each quadrant
+
+    Every alert of a quadrant comes from the same science image, so one alert
+    of it gives the image's processing id.
+
+    :param night: Night, as a 'YYYYMMDD' string
+    :param data_dir: Path to data directory
+    :return: Processing id of each pipeline, by jd and rcid
+    """
+    tables = {
+        "pid_ipac": get_ipac_table(night, data_dir),
+        "pid_dza": get_dza_table(night, data_dir),
+    }
+
+    return pd.DataFrame(
+        {
+            name: table.groupby(GROUP_COLUMNS)[PID_COLUMN].first()
+            for name, table in tables.items()
+        }
+    ).astype("Int64")
 
 
 def list_asymmetric_failures(night: str, data_dir: Path | None = None) -> pd.DataFrame:

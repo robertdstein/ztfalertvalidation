@@ -29,6 +29,7 @@ class TestLogs(unittest.TestCase):
             row = table.iloc[0]
             self.assertEqual(row["night"], NIGHT)
             self.assertEqual(row["rcid"], 9)
+            self.assertEqual(row["pid"], 12)
             self.assertEqual(row["missing_from"], "DZA")
             self.assertEqual(row["n_dza"], 0)
 

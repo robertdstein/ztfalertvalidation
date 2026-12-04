@@ -36,7 +36,7 @@ This runs every check of the night, prints the result, and writes two files
 into the night's directory: `report_<night>.html`, a single page holding the
 same tables with the description of each column and a plot of one alert pair,
 and `failures_<night>.csv`, one row per quadrant that only one pipeline
-processed, for reading elsewhere.
+processed, naming the science image it read, for reading elsewhere.
 
 | option | |
 | --- | --- |

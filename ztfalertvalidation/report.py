@@ -41,6 +41,7 @@ from ztfalertvalidation.tables import get_dza_table, get_ipac_table
 logger = logging.getLogger(__name__)
 
 N_WORST = 10
+NO_NUMBER = "—"
 
 # too wide for a terminal, and the report carries them
 WIDE_COLUMNS = ["description"]
@@ -109,10 +110,13 @@ def format_number(value: float) -> str:
     """
     Render a number for the report, or a dash where there is none
 
+    The dash is the character itself rather than an html entity, since the
+    same table is printed as text and written into the page.
+
     :param value: Number to render
     :return: The number, to three figures
     """
-    return "&mdash;" if pd.isna(value) else f"{value:.3g}"
+    return NO_NUMBER if pd.isna(value) else f"{value:.3g}"
 
 
 def band_of(agreement: float, checked: bool = True) -> str:
