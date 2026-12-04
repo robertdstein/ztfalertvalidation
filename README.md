@@ -83,6 +83,21 @@ alert table of each pipeline and the matched pairs are then cached beside the
 alerts as parquet, and later runs take seconds. Delete a `.parquet` file to
 build it again.
 
+## Docker
+
+```bash
+docker build -t ztfalertvalidation .
+docker run --rm -v /path/to/alerts:/data --env-file .env ztfalertvalidation 20261112
+```
+
+The image runs `ztfalertvalidation`, so a night and its options follow the
+name of the image. The alerts are read from `/data`, which `ZTF_DATA_DIR`
+points at, and the report is written back beside them. No `.env` file is
+built into the image, so the broker and its credentials are read from the
+environment itself; in kubernetes they are given to the pod from a secret.
+Naming `ztfalertvalidation-download` as the entry point, or as the `command`
+of a pod, downloads a night instead.
+
 ## Checks
 
 | check | |
