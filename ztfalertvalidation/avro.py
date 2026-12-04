@@ -4,6 +4,7 @@ Scripts for reading avro alerts
 
 import logging
 from pathlib import Path
+from typing import IO
 
 import pandas as pd
 from fastavro import reader
@@ -21,30 +22,37 @@ DROPPED_FIELDS = [
 ]
 
 
-def load_avro(avro_path: Path) -> list[dict]:
+def read_avro(avro_f: IO[bytes]) -> list[dict]:
     """
-    Load the records of an avro file
+    Read the records of an open avro file
 
     fastavro types a record as a wide union of everything avro can hold, so
     this narrows them to the records callers expect.
 
-    :param avro_path: Avro file to load
+    :param avro_f: Open avro file
     :return: Records in the file
     """
     records: list[dict] = []
 
-    with open(avro_path, "rb") as avro_f:
-        for record in reader(avro_f):
-            if not isinstance(record, dict):
-                err = (
-                    f"Expected records in '{avro_path}', "
-                    f"but found a {type(record).__name__}"
-                )
-                logger.error(err)
-                raise ValueError(err)
-            records.append(record)
+    for record in reader(avro_f):
+        if not isinstance(record, dict):
+            err = f"Expected avro records, but found a {type(record).__name__}"
+            logger.error(err)
+            raise ValueError(err)
+        records.append(record)
 
     return records
+
+
+def load_avro(avro_path: Path) -> list[dict]:
+    """
+    Load the records of an avro file
+
+    :param avro_path: Avro file to load
+    :return: Records in the file
+    """
+    with open(avro_path, "rb") as avro_f:
+        return read_avro(avro_f)
 
 
 def unpack_record(record: dict) -> dict:

@@ -3,7 +3,12 @@ ztfalertvalidation compares ZTF avro alerts from the DZA pipeline
 and the official IPAC pipeline
 """
 
-from ztfalertvalidation.avro import load_alerts, load_avro, unpack_record
+from ztfalertvalidation.avro import (
+    load_alerts,
+    load_avro,
+    read_avro,
+    unpack_record,
+)
 from ztfalertvalidation.checks import (
     compare_depth,
     compare_photometry,
@@ -25,6 +30,7 @@ from ztfalertvalidation.download import (
     get_ipac_url,
     unpack_alerts,
 )
+from ztfalertvalidation.kafka import consume_dza_alerts
 from ztfalertvalidation.logs import build_failure_table, write_failure_log
 from ztfalertvalidation.paths import (
     get_data_dir,

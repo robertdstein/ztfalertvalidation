@@ -39,6 +39,7 @@ dependencies = [
     "scipy",
     "matplotlib",
     "jinja2",
+    "confluent-kafka",
 ]
 
 [project.optional-dependencies]
@@ -56,6 +57,7 @@ dev = [
 
 [project.scripts]
 ztfalertvalidation = "ztfalertvalidation.cli:main"
+ztfalertvalidation-download = "ztfalertvalidation.cli:download"
 
 [project.urls]
 Homepage = "https://github.com/robertdstein/ztfalertvalidation"

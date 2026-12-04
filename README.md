@@ -26,7 +26,41 @@ $ZTF_DATA_DIR/
         ztf_public_<YYYYMMDD>/    # Official IPAC pipeline alerts
 ```
 
+Consuming the DZA alerts of a night needs the credentials of their stream:
+
+```bash
+DZA_KAFKA_BROKER=dza.example.org:9092
+DZA_KAFKA_USERNAME=user
+DZA_KAFKA_PASSWORD=password
+```
+
+## Alert stream
+
+```python
+from ztfalertvalidation import consume_dza_alerts
+
+consume_dza_alerts("20261112")
+```
+
+`consume_dza_alerts` authenticates against the broker with SASL over SSL,
+and writes each alert into the night's `dza` directory as `<candid>.avro`. A
+night is carried by three `ztf_<night>_programid<N>` topics, of which the
+public alerts of program 1 are read by default; `program_ids` asks for the
+others. A topic is read from its first alert, so a rerun covers the night
+again from scratch. The broker grants a consumer group only if its name
+begins with the username, so the alerts are read as
+`<username>-ztfalertvalidation`.
+
 ## Usage
+
+```bash
+ztfalertvalidation-download 20261112
+```
+
+This consumes the DZA alerts of the night into its `dza` directory, then
+downloads and unpacks the public IPAC alerts beside them. `--dza-only` and
+`--ipac-only` ask for one pipeline, and `--data-dir` names the directory of
+alerts.
 
 ```bash
 ztfalertvalidation 20261112
