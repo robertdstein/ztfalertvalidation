@@ -12,6 +12,7 @@ from helpers import ALERTS, write_alert
 from ztfalertvalidation.avro import load_avro
 from ztfalertvalidation.kafka import (
     BROKER_KEY,
+    GROUP_SUFFIX,
     PASSWORD_KEY,
     USERNAME_KEY,
     get_config,
@@ -51,6 +52,9 @@ class TestKafka(unittest.TestCase):
         self.assertEqual(config["bootstrap.servers"], CREDENTIALS[BROKER_KEY])
         self.assertEqual(config["sasl.username"], CREDENTIALS[USERNAME_KEY])
         self.assertEqual(config["sasl.password"], CREDENTIALS[PASSWORD_KEY])
+        self.assertEqual(
+            config["group.id"], f"{CREDENTIALS[USERNAME_KEY]}-{GROUP_SUFFIX}"
+        )
 
     def test_missing_credential_raises(self):
         """Test that a credential missing from the environment raises"""

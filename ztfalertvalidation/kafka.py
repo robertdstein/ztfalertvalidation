@@ -19,9 +19,8 @@ logger = logging.getLogger(__name__)
 BROKER_KEY = "DZA_KAFKA_BROKER"
 USERNAME_KEY = "DZA_KAFKA_USERNAME"
 PASSWORD_KEY = "DZA_KAFKA_PASSWORD"
-GROUP_KEY = "DZA_KAFKA_GROUP"
 
-DEFAULT_GROUP = "ztfalertvalidation"
+GROUP_SUFFIX = "ztfalertvalidation"
 TOPIC_PATTERN = "ztf_{night}_programid{programid}"
 DEFAULT_PROGRAM_IDS = (1,)
 SECURITY_PROTOCOL = "SASL_SSL"
@@ -99,16 +98,19 @@ def get_config() -> dict[str, str | bool]:
     Get the configuration of an authenticated consumer
 
     The stream is read over SSL, authenticating with the username and password
-    held in the environment.
+    held in the environment. The broker grants a consumer group only if its
+    name begins with the username, so the group carries it as a prefix.
 
     :return: Consumer configuration
     """
+    username = get_credential(USERNAME_KEY)
+
     return {
         "bootstrap.servers": get_credential(BROKER_KEY),
-        "group.id": os.getenv(GROUP_KEY, DEFAULT_GROUP),
+        "group.id": f"{username}-{GROUP_SUFFIX}",
         "security.protocol": SECURITY_PROTOCOL,
         "sasl.mechanism": SASL_MECHANISM,
-        "sasl.username": get_credential(USERNAME_KEY),
+        "sasl.username": username,
         "sasl.password": get_credential(PASSWORD_KEY),
         "enable.auto.commit": False,
     }

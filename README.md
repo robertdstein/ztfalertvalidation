@@ -47,8 +47,9 @@ and writes each alert into the night's `dza` directory as `<candid>.avro`. A
 night is carried by three `ztf_<night>_programid<N>` topics, of which the
 public alerts of program 1 are read by default; `program_ids` asks for the
 others. A topic is read from its first alert, so a rerun covers the night
-again from scratch. `DZA_KAFKA_GROUP` names the consumer group, which
-otherwise defaults to `ztfalertvalidation`.
+again from scratch. The broker grants a consumer group only if its name
+begins with the username, so the alerts are read as
+`<username>-ztfalertvalidation`.
 
 ## Usage
 
