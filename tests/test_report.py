@@ -16,7 +16,7 @@ from ztfalertvalidation import (
     render_html,
     write_html_report,
 )
-from ztfalertvalidation.report import quadrant_section
+from ztfalertvalidation.report import NO_NUMBER, format_number, quadrant_section
 
 
 class TestReport(unittest.TestCase):
@@ -115,3 +115,8 @@ class TestReport(unittest.TestCase):
             write_html_report(NIGHT, page, data_dir)
 
             self.assertIn('class="agree-', page.read_text())
+
+    def test_unmeasured_number_is_a_dash(self):
+        """Test that a number no check measures is a dash the terminal reads"""
+        self.assertEqual(format_number(float("nan")), NO_NUMBER)
+        self.assertNotIn("&", NO_NUMBER)
