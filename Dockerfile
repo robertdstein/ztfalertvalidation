@@ -14,4 +14,6 @@ RUN pip install --no-cache-dir .
 RUN useradd --create-home validation && mkdir /data && chown validation /data
 USER validation
 
-ENTRYPOINT ["ztfalertvalidation"]
+EXPOSE 8000
+
+ENTRYPOINT ["ztfalertvalidation-serve"]
