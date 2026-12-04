@@ -83,6 +83,37 @@ alert table of each pipeline and the matched pairs are then cached beside the
 alerts as parquet, and later runs take seconds. Delete a `.parquet` file to
 build it again.
 
+## Server
+
+```bash
+ztfalertvalidation-serve
+```
+
+This serves the report of each night on port 8000, and validates one night a
+day. The index page lists every night whose report has been written, and
+`/<night>` gives that report. A run downloads the night from both pipelines
+and writes its report and its failure log, covering the night named by the
+UTC date of the run itself. `--at` sets the time of day a run falls due, as
+`HH:MM` in UTC, and defaults to 18:00, by which time the night of that date
+has finished. A night that fails to validate is logged, and the run of the
+next day goes ahead. `--port` and `--data-dir` name the port and the
+directory of alerts.
+
+## Docker
+
+```bash
+docker build -t ztfalertvalidation .
+docker run --rm -p 8000:8000 -v /path/to/alerts:/data --env-file .env ztfalertvalidation
+```
+
+The image runs `ztfalertvalidation-serve`, so a container serves the reports
+and validates a night each day. The alerts are read from `/data`, which
+`ZTF_DATA_DIR` points at, and the reports are written back beside them. No
+`.env` file is built into the image, so the broker and its credentials are
+read from the environment itself; in kubernetes they are given to the pod
+from a secret. Naming `ztfalertvalidation` or `ztfalertvalidation-download`
+as the entry point validates or downloads a single night instead.
+
 ## Checks
 
 | check | |
