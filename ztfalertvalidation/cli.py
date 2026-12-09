@@ -17,6 +17,12 @@ from ztfalertvalidation.report import (
     print_report,
     render_html,
 )
+from ztfalertvalidation.server import (
+    DEFAULT_PORT,
+    DEFAULT_RUN_TIME,
+    read_run_time,
+    serve_reports,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -145,3 +151,44 @@ def main(argv: list[str] | None = None) -> None:
     write_failure_log(
         args.night, night_dir / f"failures_{args.night}.csv", args.data_dir
     )
+
+
+def parse_serve_arguments(argv: list[str] | None = None) -> argparse.Namespace:
+    """
+    Read the arguments of the server
+
+    :param argv: Arguments to read, or those of the command line
+    :return: The arguments
+    """
+    parser = argparse.ArgumentParser(
+        description="Serve the report of each night, validating one each day"
+    )
+    parser.add_argument(
+        "--port", type=int, default=DEFAULT_PORT, help="port to serve on"
+    )
+    parser.add_argument(
+        "--at",
+        type=read_run_time,
+        default=DEFAULT_RUN_TIME,
+        help="time of day to validate a night at, as 'HH:MM' in UTC",
+    )
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        help="directory of alerts, taken from ZTF_DATA_DIR by default",
+    )
+
+    return parser.parse_args(argv)
+
+
+def serve(argv: list[str] | None = None) -> None:
+    """
+    Serve the report of each night, validating the night of each day
+
+    :param argv: Arguments to read, or those of the command line
+    :return: None
+    """
+    args = parse_serve_arguments(argv)
+    logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
+
+    serve_reports(args.port, args.at, args.data_dir)
