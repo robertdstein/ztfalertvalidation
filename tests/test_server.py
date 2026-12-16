@@ -67,7 +67,8 @@ class TestServer(unittest.TestCase):
                     self.assertIn(NIGHT, response.read().decode())
 
                 with self.assertRaises(HTTPError) as missing:
-                    urlopen(f"{url}/{MISSING_NIGHT}")
+                    with urlopen(f"{url}/{MISSING_NIGHT}"):
+                        pass
 
                 self.assertEqual(missing.exception.code, HTTPStatus.NOT_FOUND)
             finally:

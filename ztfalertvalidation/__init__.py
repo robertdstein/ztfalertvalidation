@@ -18,6 +18,7 @@ from ztfalertvalidation.checks import (
     get_quadrant_depth,
     list_asymmetric_failures,
 )
+from ztfalertvalidation.cleanup import remove_alerts
 from ztfalertvalidation.crossmatch import (
     add_matches,
     get_ipac_matches,
