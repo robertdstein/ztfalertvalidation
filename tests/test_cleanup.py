@@ -8,8 +8,14 @@ from tempfile import TemporaryDirectory
 
 from helpers import NIGHT, build_example
 
+from ztfalertvalidation.cleanup import remove_alerts
 from ztfalertvalidation.cli import main
-from ztfalertvalidation.paths import DZA_DIR_NAME, IPAC_DIR_PATTERN, get_dza_dir
+from ztfalertvalidation.paths import (
+    DZA_DIR_NAME,
+    IPAC_DIR_PATTERN,
+    IPAC_DIR_PREFIX,
+    get_dza_dir,
+)
 
 
 class TestCleanup(unittest.TestCase):
@@ -53,4 +59,20 @@ class TestCleanup(unittest.TestCase):
             self.assertTrue(kept.is_file())
             self.assertTrue((alert_dir / "rc00").is_dir())
 
-            self.assertEqual(list((data_dir / NIGHT).glob(IPAC_DIR_PATTERN)), [])
+    def test_cleanup_takes_the_directories_of_the_night_alone(self):
+        """Test that the alerts of another night are left where they are"""
+        with TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            build_example(data_dir)
+
+            other = data_dir / NIGHT / f"{IPAC_DIR_PREFIX}19990101"
+            other.mkdir()
+            (other / "1.avro").write_text("another night")
+
+            remove_alerts(NIGHT, data_dir)
+
+            night_dir = data_dir / NIGHT
+
+            self.assertFalse((night_dir / DZA_DIR_NAME).exists())
+            self.assertFalse((night_dir / f"{IPAC_DIR_PREFIX}{NIGHT}").exists())
+            self.assertTrue((other / "1.avro").is_file())
