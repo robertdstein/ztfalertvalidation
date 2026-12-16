@@ -84,10 +84,12 @@ alert table of each pipeline and the matched pairs are then cached beside the
 alerts as parquet, and later runs take seconds. Delete a `.parquet` file to
 build it again.
 
-`--cleanup` removes the `dza` and `ztf_public_<night>` directories of a night
-once its report is written. The report, the failure log and the cached
-tables are kept, so the night's numbers survive; running the checks again
-needs the alerts downloaded anew.
+`--cleanup` removes the `*.avro` alerts from the `dza` and
+`ztf_public_<night>` directories of a night once its report is written, and
+each directory itself once nothing else is left in it. Anything which is not
+an alert is kept where it is. The report, the failure log and the cached
+tables are kept too, so the night's numbers survive; running the checks
+again needs the alerts downloaded anew.
 
 ## Server
 

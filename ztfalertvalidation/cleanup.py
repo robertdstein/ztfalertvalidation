@@ -3,9 +3,9 @@ Scripts for removing the alerts of a night once it has been validated
 """
 
 import logging
-import shutil
 from pathlib import Path
 
+from ztfalertvalidation.avro import ALERT_PATTERN
 from ztfalertvalidation.paths import (
     DZA_DIR_NAME,
     IPAC_DIR_PATTERN,
@@ -19,8 +19,9 @@ def remove_alerts(night: str, data_dir: Path | None = None) -> None:
     """
     Remove the avro alerts of a night, keeping everything built from them
 
-    The report, the failure log and the cached parquet tables are left where
-    they are, and the alerts of a night taken again are downloaded anew.
+    Only the avro files each pipeline writes are removed, and a directory
+    holding anything besides them is left where it is, with that content.
+    The report, the failure log and the cached tables are untouched.
 
     :param night: Night, as a 'YYYYMMDD' string
     :param data_dir: Path to data directory
@@ -33,5 +34,20 @@ def remove_alerts(night: str, data_dir: Path | None = None) -> None:
         if not alert_dir.is_dir():
             continue
 
-        shutil.rmtree(alert_dir)
+        alerts = sorted(alert_dir.glob(ALERT_PATTERN))
+
+        for path in alerts:
+            path.unlink()
+
+        logger.info(f"Removed {len(alerts)} alerts from {alert_dir}")
+
+        kept = list(alert_dir.iterdir())
+
+        if len(kept) > 0:
+            logger.warning(
+                f"Kept {len(kept)} files which are not alerts in {alert_dir}"
+            )
+            continue
+
+        alert_dir.rmdir()
         logger.info(f"Removed {alert_dir}")

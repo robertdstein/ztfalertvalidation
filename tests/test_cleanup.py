@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from helpers import NIGHT, build_example
 
 from ztfalertvalidation.cli import main
-from ztfalertvalidation.paths import DZA_DIR_NAME, IPAC_DIR_PATTERN
+from ztfalertvalidation.paths import DZA_DIR_NAME, IPAC_DIR_PATTERN, get_dza_dir
 
 
 class TestCleanup(unittest.TestCase):
@@ -35,3 +35,22 @@ class TestCleanup(unittest.TestCase):
                 "ipac.parquet",
             ):
                 self.assertTrue((night_dir / name).is_file(), name)
+
+    def test_cleanup_keeps_whatever_is_not_an_alert(self):
+        """Test that a directory holding anything else is left where it is"""
+        with TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            build_example(data_dir)
+
+            alert_dir = get_dza_dir(NIGHT, data_dir)
+            kept = alert_dir / "notes.txt"
+            kept.write_text("not an alert")
+            (alert_dir / "rc00").mkdir()
+
+            main([NIGHT, "--data-dir", str(data_dir), "--cleanup"])
+
+            self.assertEqual(list(alert_dir.glob("*.avro")), [])
+            self.assertTrue(kept.is_file())
+            self.assertTrue((alert_dir / "rc00").is_dir())
+
+            self.assertEqual(list((data_dir / NIGHT).glob(IPAC_DIR_PATTERN)), [])
