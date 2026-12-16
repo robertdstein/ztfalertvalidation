@@ -6,8 +6,9 @@ import logging
 import re
 import threading
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from datetime import time as clock
+from datetime import timedelta
 from functools import partial
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,6 +17,7 @@ from typing import Any
 
 from jinja2 import Template
 
+from ztfalertvalidation.cleanup import remove_alerts
 from ztfalertvalidation.download import download_ipac_alerts
 from ztfalertvalidation.kafka import consume_dza_alerts
 from ztfalertvalidation.logs import write_failure_log
@@ -30,8 +32,7 @@ FAILURE_NAME = "failures_{night}.csv"
 DEFAULT_PORT = 8000
 DEFAULT_RUN_TIME = clock(18, 0)
 
-INDEX = Template(
-    """<!doctype html>
+INDEX = Template("""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -65,8 +66,7 @@ p { color: #6b7280; }
 {% endif %}
 </body>
 </html>
-"""
-)
+""")
 
 
 def read_run_time(value: str) -> clock:
@@ -139,12 +139,15 @@ class ReportHandler(BaseHTTPRequestHandler):
         self.send_error(HTTPStatus.NOT_FOUND)
 
 
-def validate_night(night: str, data_dir: Path | None = None) -> None:
+def validate_night(
+    night: str, data_dir: Path | None = None, cleanup: bool = False
+) -> None:
     """
     Download a night from both pipelines, and write its report and failures
 
     :param night: Night, as a 'YYYYMMDD' string
     :param data_dir: Path to data directory
+    :param cleanup: Remove the alerts once the report is written
     :return: None
     """
     consume_dza_alerts(night, data_dir)
@@ -154,6 +157,9 @@ def validate_night(night: str, data_dir: Path | None = None) -> None:
 
     write_html_report(night, night_dir / REPORT_NAME.format(night=night), data_dir)
     write_failure_log(night, night_dir / FAILURE_NAME.format(night=night), data_dir)
+
+    if cleanup:
+        remove_alerts(night, data_dir)
 
 
 def get_next_run(now: datetime, run_time: clock) -> datetime:
@@ -169,7 +175,9 @@ def get_next_run(now: datetime, run_time: clock) -> datetime:
     return due if due > now else due + timedelta(days=1)
 
 
-def run_daily(run_time: clock, data_dir: Path | None = None) -> None:
+def run_daily(
+    run_time: clock, data_dir: Path | None = None, cleanup: bool = False
+) -> None:
     """
     Validate the night of each day, at the time of day asked for
 
@@ -178,6 +186,7 @@ def run_daily(run_time: clock, data_dir: Path | None = None) -> None:
 
     :param run_time: Time of day to run at, in UTC
     :param data_dir: Path to data directory
+    :param cleanup: Remove the alerts of a night once its report is written
     :return: None
     """
     while True:
@@ -190,7 +199,7 @@ def run_daily(run_time: clock, data_dir: Path | None = None) -> None:
         night = datetime.now(UTC).strftime("%Y%m%d")
 
         try:
-            validate_night(night, data_dir)
+            validate_night(night, data_dir, cleanup)
         except Exception:  # pylint: disable=broad-exception-caught
             logger.exception(f"Validating {night} failed")
 
@@ -199,6 +208,7 @@ def serve_reports(
     port: int = DEFAULT_PORT,
     run_time: clock = DEFAULT_RUN_TIME,
     data_dir: Path | None = None,
+    cleanup: bool = False,
 ) -> None:
     """
     Serve the report of each night, validating the night of each day
@@ -206,12 +216,13 @@ def serve_reports(
     :param port: Port to serve on
     :param run_time: Time of day to validate a night at, in UTC
     :param data_dir: Path to data directory
+    :param cleanup: Remove the alerts of a night once its report is written
     :return: None
     """
     directory = get_data_dir(data_dir)
 
     threading.Thread(
-        target=run_daily, args=(run_time, data_dir), daemon=True
+        target=run_daily, args=(run_time, data_dir, cleanup), daemon=True
     ).start()
 
     with ThreadingHTTPServer(

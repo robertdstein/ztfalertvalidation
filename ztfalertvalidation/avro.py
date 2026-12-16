@@ -12,6 +12,8 @@ from tqdm import tqdm
 
 logger = logging.getLogger(__name__)
 
+ALERT_PATTERN = "*.avro"
+
 DROPPED_FIELDS = [
     "candidate",
     "prv_candidates",
@@ -77,7 +79,7 @@ def load_alerts(alert_dir: Path) -> pd.DataFrame:
     :param alert_dir: Directory of avro alerts
     :return: Table with one row per alert
     """
-    avro_paths = sorted(alert_dir.glob("*.avro"))
+    avro_paths = sorted(alert_dir.glob(ALERT_PATTERN))
 
     if len(avro_paths) == 0:
         err = f"Found no avro files in '{alert_dir}'"

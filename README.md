@@ -77,11 +77,19 @@ processed, naming the science image it read, for reading elsewhere.
 | `--download` | fetch the public IPAC alerts of the night first, from [ztf.uw.edu](https://ztf.uw.edu/alerts/public/) |
 | `--data-dir` | directory of alerts, taken from `ZTF_DATA_DIR` by default |
 | `--check-history` | check the columns running back over the survey, which are measured but greyed out by default |
+| `--cleanup` | remove the alerts of the night once its report is written |
 
 The first run of a night reads every avro file, which takes a few minutes. The
 alert table of each pipeline and the matched pairs are then cached beside the
 alerts as parquet, and later runs take seconds. Delete a `.parquet` file to
 build it again.
+
+`--cleanup` removes the `*.avro` alerts from the `dza` and
+`ztf_public_<night>` directories of a night once its report is written, and
+each directory itself once nothing else is left in it. Anything which is not
+an alert is kept where it is. The report, the failure log and the cached
+tables are kept too, so the night's numbers survive; running the checks
+again needs the alerts downloaded anew.
 
 ## Server
 
@@ -96,7 +104,9 @@ and writes its report and its failure log, covering the night named by the
 UTC date of the run itself. `--at` sets the time of day a run falls due, as
 `HH:MM` in UTC, and defaults to 18:00, by which time the night of that date
 has finished. A night that fails to validate is logged, and the run of the
-next day goes ahead. `--port` and `--data-dir` name the port and the
+next day goes ahead. `--cleanup` removes the alerts of a night once its
+report is written, which holds a volume to the size of one night rather than
+every night served. `--port` and `--data-dir` name the port and the
 directory of alerts.
 
 ## Docker
