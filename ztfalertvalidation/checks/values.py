@@ -9,8 +9,7 @@ import numpy as np
 import pandas as pd
 
 from ztfalertvalidation.crossmatch import get_matched_pairs
-from ztfalertvalidation.paths import get_ipac_dir
-from ztfalertvalidation.schema import get_fields
+from ztfalertvalidation.schema import get_ipac_fields
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +107,7 @@ def compare_values(
     :param check_history: Whether a history column counts as checked
     :return: Table of one row per column
     """
-    fields = get_fields(get_ipac_dir(night, data_dir))
+    fields = get_ipac_fields(night, data_dir)
     columns = [x for x in fields.index if x not in KEY_COLUMNS]
 
     pairs = get_matched_pairs(night, columns, data_dir)
