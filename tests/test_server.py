@@ -155,7 +155,11 @@ class TestServer(unittest.TestCase):
                 self.assertEqual(list(requests.queue), [NEW_NIGHT])
 
                 with urlopen(url) as response:
-                    self.assertIn(NEW_NIGHT, response.read().decode())
+                    page = response.read().decode()
+                    self.assertEqual(response.headers["Cache-Control"], "no-store")
+
+                self.assertIn(NEW_NIGHT, page)
+                self.assertIn('http-equiv="refresh"', page)
 
     def test_the_log_is_shown_on_the_index(self):
         """Test that what the package logs reaches the bottom of the index"""

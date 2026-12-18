@@ -44,6 +44,7 @@ INDEX = Template("""<!doctype html>
 <head>
 <meta charset="utf-8">
 <title>ZTF alert validation</title>
+{% if running %}<meta http-equiv="refresh" content="15">{% endif %}
 <style>
 body {
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -192,12 +193,16 @@ class ReportHandler(BaseHTTPRequestHandler):
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
     def do_GET(self) -> None:
         """
         Answer a request for the index, or for the report of one night
+
+        The index refreshes itself while a night is waiting or being
+        validated, so its log is followed as the run goes.
 
         :return: None
         """
@@ -209,6 +214,7 @@ class ReportHandler(BaseHTTPRequestHandler):
                 INDEX.render(
                     nights=list_reports(self.data_dir),
                     requested=list(self.requests.queue),
+                    running=self.requests.unfinished_tasks > 0,
                     due_night=f"{due:%Y%m%d}",
                     due=f"{due:%Y-%m-%d %H:%M} UTC",
                     log="\n".join(self.log.lines),
