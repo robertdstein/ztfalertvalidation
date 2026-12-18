@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 from helpers import NIGHT, build_example
 
-from ztfalertvalidation.cleanup import remove_alerts
+from ztfalertvalidation.cleanup import remove_alerts, remove_empty_night
 from ztfalertvalidation.cli import main
 from ztfalertvalidation.paths import (
     DZA_DIR_NAME,
@@ -76,3 +76,21 @@ class TestCleanup(unittest.TestCase):
             self.assertFalse((night_dir / DZA_DIR_NAME).exists())
             self.assertFalse((night_dir / f"{IPAC_DIR_PREFIX}{NIGHT}").exists())
             self.assertTrue((other / "1.avro").is_file())
+
+    def test_a_night_left_empty_is_cleared(self):
+        """Test that an empty night goes, and one holding anything stays"""
+        with TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            night_dir = data_dir / NIGHT
+            (night_dir / DZA_DIR_NAME).mkdir(parents=True)
+
+            remove_empty_night(NIGHT, data_dir)
+
+            self.assertFalse(night_dir.exists())
+
+            (night_dir / DZA_DIR_NAME).mkdir(parents=True)
+            (night_dir / DZA_DIR_NAME / "1.avro").touch()
+
+            remove_empty_night(NIGHT, data_dir)
+
+            self.assertTrue(night_dir.is_dir())

@@ -20,7 +20,7 @@ from urllib.parse import parse_qs
 
 from jinja2 import Template
 
-from ztfalertvalidation.cleanup import remove_alerts
+from ztfalertvalidation.cleanup import remove_alerts, remove_empty_night
 from ztfalertvalidation.download import download_ipac_alerts
 from ztfalertvalidation.kafka import consume_dza_alerts
 from ztfalertvalidation.logs import write_failure_log
@@ -313,6 +313,7 @@ def run_requests(
             validate_night(night, data_dir, cleanup)
         except Exception:  # pylint: disable=broad-exception-caught
             logger.exception(f"Validating {night} failed")
+            remove_empty_night(night, data_dir)
         finally:
             requests.task_done()
 
