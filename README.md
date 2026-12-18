@@ -103,7 +103,9 @@ day. The index page lists every night whose report has been written, and
 it falls due, and carries a form asking for another night. A night is taken
 only where the data directory holds no directory of that name, so one that
 is already there is refused rather than fetched again. A night asked for
-joins the daily runs in one queue, and they are validated one at a time. A run downloads the night from both pipelines
+joins the daily runs in one queue, and they are validated one at a time. The
+foot of the page carries what the validation logs, so a run can be followed
+as it goes, and a failed one read back. A run downloads the night from both pipelines
 and writes its report and its failure log, covering the night named by the
 UTC date of the run itself. `--at` sets the time of day a run falls due, as
 `HH:MM` in UTC, and defaults to 18:00, by which time the night of that date

@@ -53,6 +53,7 @@ from ztfalertvalidation.report import (
     write_html_report,
 )
 from ztfalertvalidation.server import (
+    PageLog,
     list_reports,
     run_requests,
     serve_reports,

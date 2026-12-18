@@ -6,6 +6,7 @@ import logging
 import re
 import threading
 import time
+from collections import deque
 from datetime import UTC, datetime
 from datetime import time as clock
 from datetime import timedelta
@@ -34,6 +35,9 @@ FAILURE_NAME = "failures_{night}.csv"
 DEFAULT_PORT = 8000
 DEFAULT_RUN_TIME = clock(18, 0)
 REQUEST_FIELD = "night"
+PACKAGE = __name__.split(".", maxsplit=1)[0]
+LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
+LOG_LINES = 400
 
 INDEX = Template("""<!doctype html>
 <html lang="en">
@@ -57,6 +61,16 @@ p { color: #6b7280; }
 form { border-top: 1px solid #e2e5ea; padding-top: 1rem; }
 label { display: block; margin-bottom: 0.4rem; }
 input, button { font: inherit; padding: 0.3rem 0.5rem; }
+h2 { font-size: 1rem; margin-top: 2.5rem; }
+pre {
+  background: #f6f7f9;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  max-height: 25rem;
+  overflow: auto;
+  padding: 0.8rem;
+  white-space: pre-wrap;
+}
 </style>
 </head>
 <body>
@@ -79,9 +93,46 @@ input, button { font: inherit; padding: 0.3rem 0.5rem; }
 {% if requested %}
 <p class="due">Waiting to be validated: {{ requested|join(", ") }}.</p>
 {% endif %}
+{% if log %}
+<h2>Log</h2>
+<pre>{{ log|e }}</pre>
+{% endif %}
 </body>
 </html>
 """)
+
+
+class PageLog(logging.Handler):
+    """Handler keeping the most recent log lines, to show on the index page"""
+
+    def __init__(self, lines: int = LOG_LINES) -> None:
+        super().__init__()
+        self.lines: deque[str] = deque(maxlen=lines)
+        self.setFormatter(logging.Formatter(LOG_FORMAT))
+
+    def emit(self, record: logging.LogRecord) -> None:
+        """
+        Keep one log line
+
+        :param record: Record to keep
+        :return: None
+        """
+        self.lines.append(self.format(record))
+
+
+def watch_logs() -> PageLog:
+    """
+    Keep what the package logs, so a validation can be followed on the page
+
+    :return: Handler holding the most recent log lines
+    """
+    page_log = PageLog()
+    package = logging.getLogger(PACKAGE)
+
+    package.addHandler(page_log)
+    package.setLevel(logging.INFO)
+
+    return page_log
 
 
 def read_run_time(value: str) -> clock:
@@ -119,11 +170,13 @@ class ReportHandler(BaseHTTPRequestHandler):
         *args: Any,
         data_dir: Path,
         requests: "Queue[str]",
+        log: PageLog,
         run_time: clock = DEFAULT_RUN_TIME,
         **kwargs: Any,
     ) -> None:
         self.data_dir = data_dir
         self.requests = requests
+        self.log = log
         self.run_time = run_time
         super().__init__(*args, **kwargs)
 
@@ -158,6 +211,7 @@ class ReportHandler(BaseHTTPRequestHandler):
                     requested=list(self.requests.queue),
                     due_night=f"{due:%Y%m%d}",
                     due=f"{due:%Y-%m-%d %H:%M} UTC",
+                    log="\n".join(self.log.lines),
                 )
             )
             return
@@ -308,7 +362,11 @@ def serve_reports(
     threading.Thread(target=run_daily, args=(requests, run_time), daemon=True).start()
 
     handler = partial(
-        ReportHandler, data_dir=directory, requests=requests, run_time=run_time
+        ReportHandler,
+        data_dir=directory,
+        requests=requests,
+        log=watch_logs(),
+        run_time=run_time,
     )
 
     with ThreadingHTTPServer(("", port), handler) as server:

@@ -2,6 +2,7 @@
 Tests for serving the report of each night
 """
 
+import logging
 import unittest
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -20,12 +21,15 @@ from urllib.request import Request, urlopen
 from helpers import NIGHT
 
 from ztfalertvalidation.server import (
+    PACKAGE,
     REPORT_NAME,
     REQUEST_FIELD,
+    PageLog,
     ReportHandler,
     get_next_run,
     list_reports,
     read_run_time,
+    watch_logs,
 )
 
 PAGE = "<html>the report of a night</html>"
@@ -34,17 +38,25 @@ NEW_NIGHT = "20261231"
 
 
 @contextmanager
-def serving(data_dir: Path, requests: "Queue[str]") -> Iterator[str]:
+def serving(
+    data_dir: Path, requests: "Queue[str]", log: PageLog | None = None
+) -> Iterator[str]:
     """
     Serve a directory of reports, for as long as the caller needs it
 
     :param data_dir: Path to data directory
     :param requests: Nights to validate
+    :param log: Handler holding the log lines to show
     :return: Url the reports are served at
     """
     server = ThreadingHTTPServer(
         ("127.0.0.1", 0),
-        partial(ReportHandler, data_dir=data_dir, requests=requests),
+        partial(
+            ReportHandler,
+            data_dir=data_dir,
+            requests=requests,
+            log=log if log is not None else PageLog(),
+        ),
     )
     Thread(target=server.serve_forever, daemon=True).start()
 
@@ -144,3 +156,21 @@ class TestServer(unittest.TestCase):
 
                 with urlopen(url) as response:
                     self.assertIn(NEW_NIGHT, response.read().decode())
+
+    def test_the_log_is_shown_on_the_index(self):
+        """Test that what the package logs reaches the bottom of the index"""
+        with TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            self.build_night(data_dir)
+            page_log = watch_logs()
+
+            try:
+                with serving(data_dir, Queue(), page_log) as url:
+                    self.assertEqual(ask_for(url, NEW_NIGHT), HTTPStatus.OK)
+
+                    with urlopen(url) as response:
+                        page = response.read().decode()
+            finally:
+                logging.getLogger(PACKAGE).removeHandler(page_log)
+
+            self.assertIn(f"Taking a request for {NEW_NIGHT}", page)
