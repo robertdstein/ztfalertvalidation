@@ -54,6 +54,7 @@ from ztfalertvalidation.report import (
 )
 from ztfalertvalidation.server import (
     list_reports,
+    run_requests,
     serve_reports,
     validate_night,
 )

@@ -13,7 +13,9 @@ from functools import partial
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from queue import Queue
 from typing import Any
+from urllib.parse import parse_qs
 
 from jinja2 import Template
 
@@ -31,6 +33,7 @@ REPORT_NAME = "report_{night}.html"
 FAILURE_NAME = "failures_{night}.csv"
 DEFAULT_PORT = 8000
 DEFAULT_RUN_TIME = clock(18, 0)
+REQUEST_FIELD = "night"
 
 INDEX = Template("""<!doctype html>
 <html lang="en">
@@ -51,6 +54,9 @@ li { border-top: 1px solid #e2e5ea; padding: 0.6rem 0; }
 a { color: #2f6f9f; text-decoration: none; }
 a:hover { text-decoration: underline; }
 p { color: #6b7280; }
+form { border-top: 1px solid #e2e5ea; padding-top: 1rem; }
+label { display: block; margin-bottom: 0.4rem; }
+input, button { font: inherit; padding: 0.3rem 0.5rem; }
 </style>
 </head>
 <body>
@@ -63,6 +69,15 @@ p { color: #6b7280; }
 </ul>
 {% else %}
 <p>No night has been validated yet.</p>
+{% endif %}
+<p class="due">The night of {{ due_night }} is due at {{ due }}.</p>
+<form method="post">
+<label for="night">Validate another night</label>
+<input id="night" name="night" placeholder="YYYYMMDD" pattern="[0-9]{8}" required>
+<button type="submit">Request</button>
+</form>
+{% if requested %}
+<p class="due">Waiting to be validated: {{ requested|join(", ") }}.</p>
 {% endif %}
 </body>
 </html>
@@ -99,8 +114,17 @@ def list_reports(data_dir: Path) -> list[str]:
 class ReportHandler(BaseHTTPRequestHandler):
     """Handler giving the report of a night, and the index of the nights"""
 
-    def __init__(self, *args: Any, data_dir: Path, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        *args: Any,
+        data_dir: Path,
+        requests: "Queue[str]",
+        run_time: clock = DEFAULT_RUN_TIME,
+        **kwargs: Any,
+    ) -> None:
         self.data_dir = data_dir
+        self.requests = requests
+        self.run_time = run_time
         super().__init__(*args, **kwargs)
 
     def send_page(self, page: str) -> None:
@@ -127,7 +151,15 @@ class ReportHandler(BaseHTTPRequestHandler):
         night = self.path.strip("/")
 
         if night == "":
-            self.send_page(INDEX.render(nights=list_reports(self.data_dir)))
+            due = get_next_run(datetime.now(UTC), self.run_time)
+            self.send_page(
+                INDEX.render(
+                    nights=list_reports(self.data_dir),
+                    requested=list(self.requests.queue),
+                    due_night=f"{due:%Y%m%d}",
+                    due=f"{due:%Y-%m-%d %H:%M} UTC",
+                )
+            )
             return
 
         report = self.data_dir / night / REPORT_NAME.format(night=night)
@@ -137,6 +169,36 @@ class ReportHandler(BaseHTTPRequestHandler):
             return
 
         self.send_error(HTTPStatus.NOT_FOUND)
+
+    def do_POST(self) -> None:
+        """
+        Take a request for a night, unless its directory is already there
+
+        :return: None
+        """
+        length = int(self.headers.get("Content-Length", 0))
+        fields = parse_qs(self.rfile.read(length).decode("utf-8"))
+        night = fields.get(REQUEST_FIELD, [""])[0].strip()
+
+        if NIGHT_PATTERN.fullmatch(night) is None:
+            self.send_error(
+                HTTPStatus.BAD_REQUEST, f"'{night}' is not a night of the form YYYYMMDD"
+            )
+            return
+
+        if (self.data_dir / night).exists():
+            self.send_error(
+                HTTPStatus.CONFLICT,
+                f"The night {night} is in the data directory already",
+            )
+            return
+
+        self.requests.put(night)
+        logger.info(f"Taking a request for {night}")
+
+        self.send_response(HTTPStatus.SEE_OTHER)
+        self.send_header("Location", "/")
+        self.end_headers()
 
 
 def validate_night(
@@ -175,18 +237,41 @@ def get_next_run(now: datetime, run_time: clock) -> datetime:
     return due if due > now else due + timedelta(days=1)
 
 
-def run_daily(
-    run_time: clock, data_dir: Path | None = None, cleanup: bool = False
+def run_requests(
+    requests: "Queue[str]",
+    data_dir: Path | None = None,
+    cleanup: bool = False,
 ) -> None:
     """
-    Validate the night of each day, at the time of day asked for
+    Validate each night asked for, one night at a time
 
-    A night is named by the UTC date it ends, which is the date of the run
-    itself. A night that fails to validate is logged and left behind.
+    A night that fails to validate is logged, and the next one is taken up.
 
-    :param run_time: Time of day to run at, in UTC
+    :param requests: Nights to validate
     :param data_dir: Path to data directory
     :param cleanup: Remove the alerts of a night once its report is written
+    :return: None
+    """
+    while True:
+        night = requests.get()
+
+        try:
+            validate_night(night, data_dir, cleanup)
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.exception(f"Validating {night} failed")
+        finally:
+            requests.task_done()
+
+
+def run_daily(requests: "Queue[str]", run_time: clock) -> None:
+    """
+    Ask for the night of each day, at the time of day given
+
+    A night is named by the UTC date it ends, which is the date of the run
+    itself.
+
+    :param requests: Nights to validate
+    :param run_time: Time of day to run at, in UTC
     :return: None
     """
     while True:
@@ -196,12 +281,7 @@ def run_daily(
         logger.info(f"Validating the night of {due:%Y-%m-%d} at {due:%H:%M} UTC")
         time.sleep((due - now).total_seconds())
 
-        night = datetime.now(UTC).strftime("%Y%m%d")
-
-        try:
-            validate_night(night, data_dir, cleanup)
-        except Exception:  # pylint: disable=broad-exception-caught
-            logger.exception(f"Validating {night} failed")
+        requests.put(datetime.now(UTC).strftime("%Y%m%d"))
 
 
 def serve_reports(
@@ -220,13 +300,17 @@ def serve_reports(
     :return: None
     """
     directory = get_data_dir(data_dir)
+    requests: "Queue[str]" = Queue()
 
     threading.Thread(
-        target=run_daily, args=(run_time, data_dir, cleanup), daemon=True
+        target=run_requests, args=(requests, data_dir, cleanup), daemon=True
     ).start()
+    threading.Thread(target=run_daily, args=(requests, run_time), daemon=True).start()
 
-    with ThreadingHTTPServer(
-        ("", port), partial(ReportHandler, data_dir=directory)
-    ) as server:
+    handler = partial(
+        ReportHandler, data_dir=directory, requests=requests, run_time=run_time
+    )
+
+    with ThreadingHTTPServer(("", port), handler) as server:
         logger.info(f"Serving the reports of {directory} on port {port}")
         server.serve_forever()

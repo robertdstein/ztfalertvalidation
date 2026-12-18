@@ -99,7 +99,11 @@ ztfalertvalidation-serve
 
 This serves the report of each night on port 8000, and validates one night a
 day. The index page lists every night whose report has been written, and
-`/<night>` gives that report. A run downloads the night from both pipelines
+`/<night>` gives that report. It also names the night due next and the time
+it falls due, and carries a form asking for another night. A night is taken
+only where the data directory holds no directory of that name, so one that
+is already there is refused rather than fetched again. A night asked for
+joins the daily runs in one queue, and they are validated one at a time. A run downloads the night from both pipelines
 and writes its report and its failure log, covering the night named by the
 UTC date of the run itself. `--at` sets the time of day a run falls due, as
 `HH:MM` in UTC, and defaults to 18:00, by which time the night of that date
