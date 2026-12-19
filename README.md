@@ -82,7 +82,9 @@ processed, naming the science image it read, for reading elsewhere.
 The first run of a night reads every avro file, which takes a few minutes. The
 alert table of each pipeline and the matched pairs are then cached beside the
 alerts as parquet, and later runs take seconds. Delete a `.parquet` file to
-build it again.
+build it again. The schema each pipeline wrote its alerts with is cached
+there too, as `dza_schema.json` and `ipac_schema.json`, which hold the type
+and the description of every column.
 
 `--cleanup` removes the `*.avro` alerts from the `dza` and
 `ztf_public_<night>` directories of a night once its report is written, and

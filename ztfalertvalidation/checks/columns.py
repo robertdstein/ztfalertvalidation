@@ -7,8 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ztfalertvalidation.paths import get_dza_dir, get_ipac_dir
-from ztfalertvalidation.schema import get_fields
+from ztfalertvalidation.schema import get_dza_fields, get_ipac_fields
 
 logger = logging.getLogger(__name__)
 
@@ -24,8 +23,8 @@ def compare_columns(night: str, data_dir: Path | None = None) -> pd.DataFrame:
     :param data_dir: Path to data directory
     :return: Table of one row per column of either pipeline
     """
-    ipac = get_fields(get_ipac_dir(night, data_dir))
-    dza = get_fields(get_dza_dir(night, data_dir))
+    ipac = get_ipac_fields(night, data_dir)
+    dza = get_dza_fields(night, data_dir)
 
     columns = ipac.index.union(dza.index, sort=False)
     table = pd.DataFrame(
