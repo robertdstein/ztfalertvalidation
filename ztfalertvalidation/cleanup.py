@@ -9,6 +9,7 @@ from ztfalertvalidation.avro import ALERT_PATTERN
 from ztfalertvalidation.paths import (
     DZA_DIR_NAME,
     IPAC_DIR_PREFIX,
+    get_data_dir,
     get_night_dir,
 )
 
@@ -55,3 +56,28 @@ def remove_alerts(night: str, data_dir: Path | None = None) -> None:
 
         alert_dir.rmdir()
         logger.info(f"Removed {alert_dir}")
+
+
+def remove_empty_night(night: str, data_dir: Path | None = None) -> None:
+    """
+    Remove the directory of a night where a run left nothing in it
+
+    A run that fails early leaves the directory of its night behind holding
+    nothing but the empty directories it had made, which would have the
+    server refuse that night were it asked for again. A night holding any
+    file at all is left where it is.
+
+    :param night: Night, as a 'YYYYMMDD' string
+    :param data_dir: Path to data directory
+    :return: None
+    """
+    night_dir = get_data_dir(data_dir) / night
+
+    if not night_dir.is_dir() or any(x.is_file() for x in night_dir.rglob("*")):
+        return
+
+    for path in sorted(night_dir.rglob("*"), reverse=True):
+        path.rmdir()
+
+    night_dir.rmdir()
+    logger.info(f"Removed the empty {night_dir}")

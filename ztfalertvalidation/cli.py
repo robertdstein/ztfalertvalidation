@@ -21,13 +21,12 @@ from ztfalertvalidation.report import (
 from ztfalertvalidation.server import (
     DEFAULT_PORT,
     DEFAULT_RUN_TIME,
+    LOG_FORMAT,
     read_run_time,
     serve_reports,
 )
 
 logger = logging.getLogger(__name__)
-
-LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
 
 
 def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
