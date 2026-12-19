@@ -360,6 +360,7 @@ def serve_reports(
     :param cleanup: Remove the alerts of a night once its report is written
     :return: None
     """
+    page_log = watch_logs()
     directory = get_data_dir(data_dir)
     requests: "Queue[str]" = Queue()
 
@@ -372,7 +373,7 @@ def serve_reports(
         ReportHandler,
         data_dir=directory,
         requests=requests,
-        log=watch_logs(),
+        log=page_log,
         run_time=run_time,
     )
 
