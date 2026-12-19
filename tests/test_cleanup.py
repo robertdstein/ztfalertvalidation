@@ -8,7 +8,11 @@ from tempfile import TemporaryDirectory
 
 from helpers import NIGHT, build_example
 
-from ztfalertvalidation.cleanup import remove_alerts, remove_empty_night
+from ztfalertvalidation.cleanup import (
+    remove_alerts,
+    remove_empty_night,
+    remove_failed_night,
+)
 from ztfalertvalidation.cli import main
 from ztfalertvalidation.paths import (
     DZA_DIR_NAME,
@@ -94,3 +98,28 @@ class TestCleanup(unittest.TestCase):
             remove_empty_night(NIGHT, data_dir)
 
             self.assertTrue(night_dir.is_dir())
+
+    def test_a_failed_night_takes_its_alerts_with_it(self):
+        """Test that the alerts of a failed run go, and its report stays"""
+        with TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            night_dir = data_dir / NIGHT
+            ipac_dir = night_dir / f"{IPAC_DIR_PREFIX}{NIGHT}"
+            (night_dir / DZA_DIR_NAME).mkdir(parents=True)
+            ipac_dir.mkdir()
+            (night_dir / DZA_DIR_NAME / "1.avro").touch()
+            (ipac_dir / "2.avro").touch()
+
+            remove_failed_night(NIGHT, data_dir)
+
+            self.assertFalse(night_dir.exists())
+
+            (night_dir / DZA_DIR_NAME).mkdir(parents=True)
+            (night_dir / DZA_DIR_NAME / "1.avro").touch()
+            report = night_dir / f"report_{NIGHT}.html"
+            report.touch()
+
+            remove_failed_night(NIGHT, data_dir)
+
+            self.assertTrue(report.is_file())
+            self.assertFalse((night_dir / DZA_DIR_NAME).exists())

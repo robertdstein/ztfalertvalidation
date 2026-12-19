@@ -81,3 +81,22 @@ def remove_empty_night(night: str, data_dir: Path | None = None) -> None:
 
     night_dir.rmdir()
     logger.info(f"Removed the empty {night_dir}")
+
+
+def remove_failed_night(night: str, data_dir: Path | None = None) -> None:
+    """
+    Remove what a failed run of a night left behind
+
+    The alerts it had downloaded go, and the directory of the night with
+    them where nothing else was written, leaving the night to be asked for
+    again. A report or a cached table of an earlier run stays.
+
+    :param night: Night, as a 'YYYYMMDD' string
+    :param data_dir: Path to data directory
+    :return: None
+    """
+    if not (get_data_dir(data_dir) / night).is_dir():
+        return
+
+    remove_alerts(night, data_dir)
+    remove_empty_night(night, data_dir)
