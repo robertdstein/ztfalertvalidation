@@ -5,9 +5,10 @@ Tests for consuming DZA alerts from a kafka stream
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
-from helpers import ALERTS, write_alert
+from helpers import ALERTS, NIGHT, write_alert
 
 from ztfalertvalidation.avro import load_avro
 from ztfalertvalidation.kafka import (
@@ -15,7 +16,10 @@ from ztfalertvalidation.kafka import (
     GROUP_SUFFIX,
     PASSWORD_KEY,
     USERNAME_KEY,
+    consume_dza_alerts,
+    count_alerts,
     get_config,
+    get_topics,
     save_alert,
 )
 
@@ -61,3 +65,33 @@ class TestKafka(unittest.TestCase):
         with patch.dict("os.environ", {}, clear=True):
             with self.assertRaises(ValueError):
                 get_config()
+
+    def test_the_alerts_of_each_partition_are_counted(self):
+        """Test that the alerts a broker carries are counted over its topics"""
+        topic = get_topics(NIGHT)[0]
+        consumer = MagicMock()
+        consumer.list_topics.return_value.topics = {
+            topic: SimpleNamespace(partitions={0: None, 1: None})
+        }
+        consumer.get_watermark_offsets.side_effect = [(0, 10), (5, 12)]
+
+        self.assertEqual(count_alerts(consumer, [topic], 1.0), 17)
+
+    def test_a_short_run_raises(self):
+        """Test that consuming fewer alerts than the broker carries raises"""
+        topic = get_topics(NIGHT)[0]
+
+        with patch("ztfalertvalidation.kafka.Consumer") as consumer_class:
+            consumer = consumer_class.return_value
+            consumer.list_topics.return_value.topics = {
+                topic: SimpleNamespace(partitions={0: None})
+            }
+            consumer.get_watermark_offsets.return_value = (0, 7)
+            consumer.poll.return_value = None
+
+            with TemporaryDirectory() as temp_dir:
+                with patch.dict("os.environ", CREDENTIALS):
+                    with self.assertRaises(RuntimeError) as short:
+                        consume_dza_alerts(NIGHT, Path(temp_dir))
+
+        self.assertIn("Consumed 0 of the 7 alerts", str(short.exception))

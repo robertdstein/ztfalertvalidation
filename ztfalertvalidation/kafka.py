@@ -116,6 +116,28 @@ def get_config() -> dict[str, str | bool]:
     }
 
 
+def count_alerts(consumer: Consumer, topics: list[str], timeout: float) -> int:
+    """
+    Count the alerts the broker carries across the partitions of each topic
+
+    :param consumer: Consumer to ask for the offsets
+    :param topics: Topics to count
+    :param timeout: Seconds to wait for the broker
+    :return: Number of alerts the broker carries
+    """
+    metadata = consumer.list_topics(timeout=timeout).topics
+    total = 0
+
+    for topic in topics:
+        for partition in metadata[topic].partitions:
+            low, high = consumer.get_watermark_offsets(
+                TopicPartition(topic, partition), timeout=timeout, cached=False
+            )
+            total += high - low
+
+    return total
+
+
 def save_alert(message: bytes, alert_dir: Path) -> Path:
     """
     Write one alert of the stream to a file named by its candid
@@ -149,8 +171,9 @@ def consume_dza_alerts(
     Each topic asked for is read from its first alert, whatever offsets the
     consumer group has committed, so a run covers the whole night. Each alert
     is named by its candid, and one consumed twice is written once. A broker
-    that cannot be reached, or that is missing a topic of the night, raises
-    rather than giving back no alerts.
+    that cannot be reached, that is missing a topic of the night, or that
+    gives up fewer alerts than it carries raises rather than giving back a
+    short night.
 
     :param night: Night, as a 'YYYYMMDD' string
     :param data_dir: Path to data directory
@@ -164,6 +187,8 @@ def consume_dza_alerts(
     consumer = Consumer(get_config())
     topics = get_topics(night, program_ids)
     check_topics(consumer, topics, timeout)
+
+    available = count_alerts(consumer, topics, timeout)
 
     consumer.subscribe(topics, on_assign=rewind)
     logger.info(f"Consuming {topics} into {alert_dir}")
@@ -192,6 +217,14 @@ def consume_dza_alerts(
                 progress.update()
     finally:
         consumer.close()
+
+    if count < available:
+        err = (
+            f"Consumed {count} of the {available} alerts "
+            f"the broker carries for {topics}"
+        )
+        logger.error(err)
+        raise RuntimeError(err)
 
     logger.info(f"Wrote {count} alerts to {alert_dir}")
 

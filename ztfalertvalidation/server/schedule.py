@@ -10,7 +10,7 @@ from datetime import timedelta
 from pathlib import Path
 from queue import Queue
 
-from ztfalertvalidation.cleanup import remove_empty_night
+from ztfalertvalidation.cleanup import remove_failed_night
 from ztfalertvalidation.server.validate import validate_night
 
 logger = logging.getLogger(__name__)
@@ -63,7 +63,7 @@ def run_requests(
             validate_night(night, data_dir, cleanup)
         except Exception:  # pylint: disable=broad-exception-caught
             logger.exception(f"Validating {night} failed")
-            remove_empty_night(night, data_dir)
+            remove_failed_night(night, data_dir)
         finally:
             requests.task_done()
 
