@@ -196,7 +196,7 @@ def consume_dza_alerts(
     count = 0
 
     try:
-        with tqdm(unit="alert") as progress:
+        with tqdm(total=available, unit="alert") as progress:
             while (message := consumer.poll(timeout)) is not None:
                 error = message.error()
 
