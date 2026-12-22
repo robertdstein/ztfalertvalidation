@@ -9,11 +9,11 @@ import re
 import zlib
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from astropy import visualization
 from astropy.io import fits
+from matplotlib.axes import Axes
 from matplotlib.colors import Normalize
 from matplotlib.figure import Figure
 
@@ -59,7 +59,7 @@ def load_cutout(record: dict, kind: str) -> np.ndarray:
     return np.asarray(image, dtype="float64")
 
 
-def plot_cutout(axis: plt.Axes, image: np.ndarray, title: str) -> None:
+def plot_cutout(axis: Axes, image: np.ndarray, title: str) -> None:
     """
     Plot one cutout, stretched so that the source is visible
 
@@ -100,7 +100,7 @@ def get_lightcurve(record: dict) -> pd.DataFrame:
     return table.sort_values("mjd")
 
 
-def plot_lightcurve(axis: plt.Axes, record: dict) -> None:
+def plot_lightcurve(axis: Axes, record: dict) -> None:
     """
     Plot the photometry of an alert, with the upper limits of its non-detections
 
@@ -145,7 +145,7 @@ def plot_lightcurve(axis: plt.Axes, record: dict) -> None:
     axis.legend(fontsize="x-small", ncol=2, loc="lower left")
 
 
-def share_limits(axes: list[plt.Axes]) -> None:
+def share_limits(axes: list[Axes]) -> None:
     """
     Give a set of axes the limits that hold all of them
 
@@ -177,7 +177,7 @@ def format_field(record: dict, field: str) -> str:
     return f"{value:{FIELD_FORMATS.get(field, DEFAULT_FORMAT)}}"
 
 
-def plot_fields(axis: plt.Axes, record: dict) -> None:
+def plot_fields(axis: Axes, record: dict) -> None:
     """
     Tabulate the fields of an alert worth seeing beside its plots
 
@@ -262,7 +262,7 @@ def build_alert_figure(
     }
     alerts["DZA"]["objectId"] = rename_dza(alerts["DZA"]["objectId"])
 
-    figure: Figure = plt.figure(figsize=(13, 7.5))
+    figure = Figure(figsize=(13, 7.5))
     grid = figure.add_gridspec(
         2,
         3,
@@ -275,7 +275,7 @@ def build_alert_figure(
         right=0.98,
     )
 
-    lightcurves: list[plt.Axes] = []
+    lightcurves: list[Axes] = []
 
     for row, (pipeline, record) in enumerate(alerts.items()):
         plot_fields(figure.add_subplot(grid[row, 0]), record)
@@ -320,7 +320,6 @@ def render_alert_svg(
 
     drawing = io.StringIO()
     figure.savefig(drawing, format="svg")
-    plt.close(figure)
 
     svg = drawing.getvalue()
     svg = svg[svg.index("<svg") :]
@@ -348,7 +347,6 @@ def plot_alert_pair(
     """
     figure, pair = build_alert_figure(night, candids, data_dir)
     figure.savefig(path, dpi=130)
-    plt.close(figure)
 
     logger.info(f"Wrote {path}")
 
