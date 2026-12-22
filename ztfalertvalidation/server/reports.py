@@ -5,8 +5,9 @@ The reports of the nights the server serves
 import re
 from pathlib import Path
 
+from ztfalertvalidation.paths import REPORT_NAME
+
 NIGHT_PATTERN = re.compile(r"\d{8}")
-REPORT_NAME = "report_{night}.html"
 FAILURE_NAME = "failures_{night}.csv"
 
 
