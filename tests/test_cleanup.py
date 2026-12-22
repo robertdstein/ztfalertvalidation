@@ -31,7 +31,7 @@ class TestCleanup(unittest.TestCase):
             data_dir = Path(temp_dir)
             build_example(data_dir)
 
-            main([NIGHT, "--data-dir", str(data_dir), "--cleanup"])
+            main([NIGHT, "--data-dir", str(data_dir)])
 
             night_dir = data_dir / NIGHT
 
@@ -46,6 +46,16 @@ class TestCleanup(unittest.TestCase):
             ):
                 self.assertTrue((night_dir / name).is_file(), name)
 
+    def test_keeping_the_alerts_leaves_them_where_they_are(self):
+        """Test that a run asked to keep the alerts removes nothing"""
+        with TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            build_example(data_dir)
+
+            main([NIGHT, "--data-dir", str(data_dir), "--keep-alerts"])
+
+            self.assertNotEqual(list(get_dza_dir(NIGHT, data_dir).glob("*.avro")), [])
+
     def test_cleanup_keeps_whatever_is_not_an_alert(self):
         """Test that a directory holding anything else is left where it is"""
         with TemporaryDirectory() as temp_dir:
@@ -57,7 +67,7 @@ class TestCleanup(unittest.TestCase):
             kept.write_text("not an alert")
             (alert_dir / "rc00").mkdir()
 
-            main([NIGHT, "--data-dir", str(data_dir), "--cleanup"])
+            main([NIGHT, "--data-dir", str(data_dir)])
 
             self.assertEqual(list(alert_dir.glob("*.avro")), [])
             self.assertTrue(kept.is_file())

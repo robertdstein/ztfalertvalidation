@@ -14,7 +14,7 @@ from ztfalertvalidation.server.reports import FAILURE_NAME, REPORT_NAME
 
 
 def validate_night(
-    night: str, data_dir: Path | None = None, cleanup: bool = False
+    night: str, data_dir: Path | None = None, cleanup: bool = True
 ) -> None:
     """
     Download a night from both pipelines, and write its report and failures

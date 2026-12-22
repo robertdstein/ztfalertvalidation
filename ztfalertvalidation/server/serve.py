@@ -28,7 +28,7 @@ def serve_reports(
     port: int = DEFAULT_PORT,
     run_time: clock = DEFAULT_RUN_TIME,
     data_dir: Path | None = None,
-    cleanup: bool = False,
+    cleanup: bool = True,
 ) -> None:
     """
     Serve the report of each night, validating the night of each day
