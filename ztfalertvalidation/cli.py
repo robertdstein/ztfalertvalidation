@@ -51,9 +51,9 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         help="download the public IPAC alerts first, unless they are there",
     )
     parser.add_argument(
-        "--cleanup",
+        "--keep-alerts",
         action="store_true",
-        help="remove the alerts of the night once its report is written",
+        help="keep the alerts of the night once its report is written",
     )
     parser.add_argument(
         "--check-history",
@@ -157,7 +157,7 @@ def main(argv: list[str] | None = None) -> None:
         args.night, night_dir / f"failures_{args.night}.csv", args.data_dir
     )
 
-    if args.cleanup:
+    if not args.keep_alerts:
         remove_alerts(args.night, args.data_dir)
 
 
@@ -186,9 +186,9 @@ def parse_serve_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         help="directory of alerts, taken from ZTF_DATA_DIR by default",
     )
     parser.add_argument(
-        "--cleanup",
+        "--keep-alerts",
         action="store_true",
-        help="remove the alerts of each night once its report is written",
+        help="keep the alerts of each night once its report is written",
     )
 
     return parser.parse_args(argv)
@@ -204,4 +204,4 @@ def serve(argv: list[str] | None = None) -> None:
     args = parse_serve_arguments(argv)
     logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
 
-    serve_reports(args.port, args.at, args.data_dir, args.cleanup)
+    serve_reports(args.port, args.at, args.data_dir, not args.keep_alerts)

@@ -44,7 +44,7 @@ def get_next_run(now: datetime, run_time: clock) -> datetime:
 def run_requests(
     requests: "Queue[str]",
     data_dir: Path | None = None,
-    cleanup: bool = False,
+    cleanup: bool = True,
 ) -> None:
     """
     Validate each night asked for, one night at a time
