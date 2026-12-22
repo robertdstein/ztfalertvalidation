@@ -9,6 +9,7 @@ from ztfalertvalidation.avro import ALERT_PATTERN
 from ztfalertvalidation.paths import (
     DZA_DIR_NAME,
     IPAC_DIR_PREFIX,
+    REPORT_NAME,
     get_data_dir,
     get_night_dir,
 )
@@ -87,16 +88,27 @@ def remove_failed_night(night: str, data_dir: Path | None = None) -> None:
     """
     Remove what a failed run of a night left behind
 
-    The alerts it had downloaded go, and the directory of the night with
-    them where nothing else was written, leaving the night to be asked for
-    again. A report or a cached table of an earlier run stays.
+    The alerts it had downloaded go, and the night with them where no report
+    was ever written, its cached tables and schemas included. A night whose
+    report an earlier run wrote keeps it, and everything built with it.
 
     :param night: Night, as a 'YYYYMMDD' string
     :param data_dir: Path to data directory
     :return: None
     """
-    if not (get_data_dir(data_dir) / night).is_dir():
+    night_dir = get_data_dir(data_dir) / night
+
+    if not night_dir.is_dir():
         return
 
     remove_alerts(night, data_dir)
+
+    if not (night_dir / REPORT_NAME.format(night=night)).is_file():
+        cached = [x for x in sorted(night_dir.rglob("*")) if x.is_file()]
+
+        for path in cached:
+            path.unlink()
+
+        logger.info(f"Removed {len(cached)} files of the failed run in {night_dir}")
+
     remove_empty_night(night, data_dir)

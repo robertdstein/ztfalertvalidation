@@ -123,3 +123,17 @@ class TestCleanup(unittest.TestCase):
 
             self.assertTrue(report.is_file())
             self.assertFalse((night_dir / DZA_DIR_NAME).exists())
+
+    def test_a_failed_night_takes_its_caches_with_it(self):
+        """Test that the night of a run which never reported is cleared"""
+        with TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            night_dir = data_dir / NIGHT
+            (night_dir / DZA_DIR_NAME).mkdir(parents=True)
+            (night_dir / DZA_DIR_NAME / "1.avro").touch()
+            (night_dir / "dza.parquet").touch()
+            (night_dir / "ipac_schema.json").touch()
+
+            remove_failed_night(NIGHT, data_dir)
+
+            self.assertFalse(night_dir.exists())
